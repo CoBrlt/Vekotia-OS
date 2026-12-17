@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "libs/bootinfo",
     "libs/elf",
+    "libs/uefi",
 ]
 
 [workspace.package]

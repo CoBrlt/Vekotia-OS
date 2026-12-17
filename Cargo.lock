@@ -9,3 +9,7 @@ version = "0.1.0"
 [[package]]
 name = "vekotia-elf"
 version = "0.1.0"
+
+[[package]]
+name = "vekotia-uefi"
+version = "0.1.0"
