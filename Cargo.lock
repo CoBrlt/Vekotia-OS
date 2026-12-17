@@ -27,12 +27,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "vekotia-crasher"
+version = "0.1.0"
+dependencies = [
+ "vekotia-rt",
+]
+
+[[package]]
 name = "vekotia-elf"
 version = "0.1.0"
 
 [[package]]
 name = "vekotia-heap"
 version = "0.1.0"
+
+[[package]]
+name = "vekotia-hello"
+version = "0.1.0"
+dependencies = [
+ "vekotia-rt",
+]
 
 [[package]]
 name = "vekotia-init"

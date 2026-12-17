@@ -11,6 +11,8 @@ members = [
     "libs/manifest",
     "libs/uefi",
     "user/console",
+    "user/crasher",
+    "user/hello",
     "user/init",
     "user/rt",
     "xtask",

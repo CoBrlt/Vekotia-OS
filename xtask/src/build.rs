@@ -13,8 +13,12 @@ pub const KERNEL_TARGET: &str = "x86_64-unknown-none";
 
 /// User programs packed into the initrd: package and binary name. The
 /// binary name is also the module name in the initrd.
-pub const USER_PROGRAMS: &[(&str, &str)] =
-    &[("vekotia-init", "init"), ("vekotia-console", "console")];
+pub const USER_PROGRAMS: &[(&str, &str)] = &[
+    ("vekotia-init", "init"),
+    ("vekotia-console", "console"),
+    ("vekotia-hello", "hello"),
+    ("vekotia-crasher", "crasher"),
+];
 
 /// Returns the workspace root.
 pub fn root() -> PathBuf {
