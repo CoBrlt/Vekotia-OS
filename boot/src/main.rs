@@ -18,7 +18,8 @@ mod paging;
 mod system;
 
 use vekotia_bootinfo::layout::{HHDM_OFFSET, KERNEL_STACK_SIZE, PAGE_SIZE, phys_to_hhdm};
-use vekotia_bootinfo::{Framebuffer, PixelFormat, Stack};
+use vekotia_bootinfo::{Framebuffer, Module, PixelFormat, Stack};
+use vekotia_uefi::boot::memory_type;
 use vekotia_uefi::proto::gop::{GraphicsOutput, pixel_format};
 use vekotia_uefi::table::{ACPI_20_TABLE_GUID, ACPI_TABLE_GUID, SystemTable};
 use vekotia_uefi::{Handle, Status};
@@ -27,6 +28,9 @@ use crate::error::BootError;
 
 /// Path of the kernel image on the boot volume.
 const KERNEL_PATH: [u16; 20] = vekotia_uefi::text::ucs2(b"\\vekotia\\kernel.elf");
+
+/// Path of the optional initial ramdisk on the boot volume.
+const INITRD_PATH: [u16; 20] = vekotia_uefi::text::ucs2(b"\\vekotia\\initrd.img");
 
 /// UEFI memory types used to tag the bootloader's allocations, so that they
 /// can be told apart in the final memory map.
@@ -41,6 +45,8 @@ pub mod oem_type {
     pub const PAGE_TABLES: u32 = OS_RESERVED_MIN + 3;
     /// Boot information and memory map.
     pub const BOOT_INFO: u32 = OS_RESERVED_MIN + 4;
+    /// Modules for the kernel, such as the initrd.
+    pub const MODULES: u32 = OS_RESERVED_MIN + 5;
 }
 
 /// UEFI entry point.
@@ -64,8 +70,23 @@ extern "efiapi" fn efi_main(image: Handle, system_table: *mut SystemTable) -> St
 fn boot(image: Handle) -> Result<core::convert::Infallible, BootError> {
     system::disable_watchdog();
 
-    let kernel_file = fs::read_file(image, &KERNEL_PATH)?;
+    let kernel_file = fs::read_file(image, &KERNEL_PATH, memory_type::LOADER_DATA)?
+        .ok_or(BootError::MissingFile("\\vekotia\\kernel.elf"))?;
     println!("boot: kernel image: {} KiB", kernel_file.len() / 1024);
+
+    let initrd = match fs::read_file(image, &INITRD_PATH, oem_type::MODULES)? {
+        Some(data) => {
+            println!("boot: initrd: {} KiB", data.len() / 1024);
+            Module {
+                address: phys_to_hhdm(data.as_ptr() as u64),
+                size: data.len() as u64,
+            }
+        }
+        None => {
+            println!("boot: no initrd");
+            Module::NONE
+        }
+    };
 
     let max_phys = memory::max_physical_address()?;
     let mut tables = paging::PageTables::new()?;
@@ -100,6 +121,7 @@ fn boot(image: Handle) -> Result<core::convert::Infallible, BootError> {
         stack,
         framebuffer,
         rsdp_phys,
+        initrd,
         physical_memory_offset: HHDM_OFFSET,
     };
     // SAFETY: everything the kernel needs has been loaded and mapped.

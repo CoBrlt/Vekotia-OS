@@ -31,6 +31,7 @@ pub fn init(boot_info: &BootInfo) {
     // accessed through higher-half addresses.
     unsafe { crate::arch::paging::AddressSpace::current().clear_user_half() };
     crate::debug!("identity map removed");
+    crate::arch::paging::init();
 
     heap::init();
 }

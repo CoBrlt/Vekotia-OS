@@ -1,0 +1,19 @@
+[package]
+name = "vekotia-stubborn"
+description = "Test service: ignores stop requests, to exercise forced shutdown"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "stubborn"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+vekotia-rt = { path = "../rt" }
+
+[lints]
+workspace = true

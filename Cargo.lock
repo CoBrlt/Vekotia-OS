@@ -3,6 +3,10 @@
 version = 4
 
 [[package]]
+name = "vekotia-abi"
+version = "0.1.0"
+
+[[package]]
 name = "vekotia-boot"
 version = "0.1.0"
 dependencies = [
@@ -16,14 +20,81 @@ name = "vekotia-bootinfo"
 version = "0.1.0"
 
 [[package]]
+name = "vekotia-console"
+version = "0.1.0"
+dependencies = [
+ "vekotia-rt",
+]
+
+[[package]]
+name = "vekotia-crasher"
+version = "0.1.0"
+dependencies = [
+ "vekotia-rt",
+]
+
+[[package]]
 name = "vekotia-elf"
+version = "0.1.0"
+
+[[package]]
+name = "vekotia-heap"
+version = "0.1.0"
+
+[[package]]
+name = "vekotia-hello"
+version = "0.1.0"
+dependencies = [
+ "vekotia-rt",
+]
+
+[[package]]
+name = "vekotia-init"
+version = "0.1.0"
+dependencies = [
+ "vekotia-manifest",
+ "vekotia-rt",
+]
+
+[[package]]
+name = "vekotia-initrd"
 version = "0.1.0"
 
 [[package]]
 name = "vekotia-kernel"
 version = "0.1.0"
 dependencies = [
+ "vekotia-abi",
  "vekotia-bootinfo",
+ "vekotia-elf",
+ "vekotia-heap",
+ "vekotia-initrd",
+]
+
+[[package]]
+name = "vekotia-manifest"
+version = "0.1.0"
+
+[[package]]
+name = "vekotia-rt"
+version = "0.1.0"
+dependencies = [
+ "vekotia-abi",
+ "vekotia-heap",
+]
+
+[[package]]
+name = "vekotia-selftest"
+version = "0.1.0"
+dependencies = [
+ "vekotia-rt",
+]
+
+[[package]]
+name = "vekotia-stubborn"
+version = "0.1.0"
+dependencies = [
+ "vekotia-rt",
 ]
 
 [[package]]
@@ -33,3 +104,6 @@ version = "0.1.0"
 [[package]]
 name = "xtask"
 version = "0.1.0"
+dependencies = [
+ "vekotia-initrd",
+]

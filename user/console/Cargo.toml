@@ -1,0 +1,19 @@
+[package]
+name = "vekotia-console"
+description = "Console service: prints the output of other programs on the serial port"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "console"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+vekotia-rt = { path = "../rt" }
+
+[lints]
+workspace = true

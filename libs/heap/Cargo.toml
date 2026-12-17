@@ -1,0 +1,10 @@
+[package]
+name = "vekotia-heap"
+description = "First-fit free-list memory allocator core"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

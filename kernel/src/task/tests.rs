@@ -102,3 +102,68 @@ crate::ktest!(
         waiter.join();
     }
 );
+
+crate::ktest!(
+    fn waits_time_out() {
+        let queue = WaitQueue::new();
+        let start = crate::time::ticks();
+        assert_eq!(
+            queue.wait(|| false, Wait::timeout_ms(30)),
+            Err(WaitError::TimedOut)
+        );
+        assert!((3..=5).contains(&(crate::time::ticks() - start)));
+        assert_eq!(queue.wait(|| true, Wait::timeout_ms(0)), Ok(()));
+        assert_eq!(
+            queue.wait(|| false, Wait::timeout_ms(0)),
+            Err(WaitError::TimedOut)
+        );
+    }
+);
+
+crate::ktest!(
+    fn interruption_ends_interruptible_waits_only() {
+        let queue = Arc::new(WaitQueue::new());
+        let ready = Arc::new(AtomicBool::new(false));
+        let outcome = Arc::new(AtomicU64::new(0));
+        let (q, r, o) = (queue.clone(), ready.clone(), outcome.clone());
+        let waiter = spawn("waiter", move || {
+            let first = q.wait(|| false, Wait::INTERRUPTIBLE);
+            o.store(
+                1 + u64::from(first == Err(WaitError::Interrupted)),
+                Ordering::SeqCst,
+            );
+            // Further interruptible waits fail at once; others still block.
+            assert_eq!(sleep_ms_interruptible(1000), Err(WaitError::Interrupted));
+            q.wait_until(|| r.load(Ordering::Acquire));
+        });
+        sleep_ms(20);
+        assert_eq!(outcome.load(Ordering::SeqCst), 0);
+        assert!(interrupt(waiter.id()));
+        sleep_ms(20);
+        assert_eq!(outcome.load(Ordering::SeqCst), 2);
+        assert!(!waiter.is_finished(), "uninterruptible waits still block");
+        ready.store(true, Ordering::Release);
+        queue.wake_all();
+        waiter.join();
+    }
+);
+
+crate::ktest!(
+    fn wake_one_skips_waiters_that_timed_out() {
+        let queue = Arc::new(WaitQueue::new());
+        let ready = Arc::new(AtomicBool::new(false));
+        let (q1, r1) = (queue.clone(), ready.clone());
+        let impatient = spawn("impatient", move || {
+            let result = q1.wait(|| r1.load(Ordering::Acquire), Wait::timeout_ms(10));
+            assert_eq!(result, Err(WaitError::TimedOut));
+        });
+        let (q2, r2) = (queue.clone(), ready.clone());
+        let patient = spawn("patient", move || {
+            q2.wait_until(|| r2.load(Ordering::Acquire))
+        });
+        impatient.join();
+        ready.store(true, Ordering::Release);
+        queue.wake_one();
+        patient.join();
+    }
+);

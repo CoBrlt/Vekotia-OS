@@ -129,13 +129,16 @@ extern "sysv64" fn interrupt_dispatch(frame: &mut InterruptFrame) {
     let vector = frame.vector as usize;
     if vector < usize::from(FIRST_IRQ_VECTOR) {
         exceptions::handle(frame);
-        return;
+    } else {
+        // Copy the handler out so that it runs without the table locked.
+        let handler = HANDLERS.lock()[vector];
+        match handler {
+            Some(handler) => handler(frame),
+            None => crate::warn!("unhandled interrupt vector {vector}"),
+        }
     }
-    // Copy the handler out so that it runs without the table locked.
-    let handler = HANDLERS.lock()[vector];
-    match handler {
-        Some(handler) => handler(frame),
-        None => crate::warn!("unhandled interrupt vector {vector}"),
+    if super::syscall::is_user_segment(frame.cs) {
+        crate::process::before_user_return();
     }
 }
 

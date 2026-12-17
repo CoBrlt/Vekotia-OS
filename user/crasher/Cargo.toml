@@ -1,0 +1,19 @@
+[package]
+name = "vekotia-crasher"
+description = "Example service: crashes on purpose, to exercise supervision"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "crasher"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+vekotia-rt = { path = "../rt" }
+
+[lints]
+workspace = true

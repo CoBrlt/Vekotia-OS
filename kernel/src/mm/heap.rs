@@ -1,18 +1,18 @@
 //! Kernel heap.
 //!
-//! A first-fit free-list allocator over a dedicated virtual region. Free
-//! blocks are kept sorted by address and merged with their neighbours when
-//! freed. When no block fits, the heap grows by mapping fresh frames at its
-//! end.
+//! The first-fit free-list allocator of `vekotia-heap`, over a dedicated
+//! virtual region. When no block fits, the heap grows by mapping fresh
+//! frames at its end.
 //!
-//! The heap is protected by a spin lock that does not mask interrupts:
-//! interrupt handlers must not allocate.
+//! The heap is protected by a spin lock, which masks interrupts while
+//! held. Interrupt handlers should still avoid allocating, as growing the
+//! heap maps pages.
 
 use core::alloc::{GlobalAlloc, Layout};
-use core::mem::{align_of, size_of};
 use core::ptr::{self, NonNull};
 
 use vekotia_bootinfo::layout::PAGE_SIZE;
+use vekotia_heap::FreeListHeap;
 
 use super::layout::{KERNEL_HEAP_MAX_SIZE, KERNEL_HEAP_START};
 use super::{VirtAddr, frame};
@@ -25,150 +25,20 @@ const INITIAL_SIZE: usize = 256 * 1024;
 /// Minimum amount by which the heap grows.
 const MIN_GROWTH: usize = 64 * 1024;
 
-/// Header stored at the start of each free block.
-struct FreeBlock {
-    size: usize,
-    next: Option<NonNull<FreeBlock>>,
-}
-
-/// Smallest block, and granularity of every allocation.
-const BLOCK_ALIGN: usize = size_of::<FreeBlock>();
-const _: () = assert!(BLOCK_ALIGN.is_power_of_two() && BLOCK_ALIGN >= align_of::<FreeBlock>());
-
 /// Heap state.
 #[derive(Debug)]
 struct Heap {
-    /// First free block, lowest address first.
-    head: Option<NonNull<FreeBlock>>,
+    blocks: FreeListHeap,
     /// End of the mapped region.
     end: usize,
-    /// Bytes currently free.
-    free: usize,
-}
-
-// SAFETY: the free list is only reached through the global lock.
-unsafe impl Send for Heap {}
-
-/// Rounds an allocation request up to the heap's granularity.
-fn block_layout(layout: Layout) -> (usize, usize) {
-    let size = layout.size().max(1).next_multiple_of(BLOCK_ALIGN);
-    let align = layout.align().max(BLOCK_ALIGN);
-    (size, align)
 }
 
 impl Heap {
     const fn empty() -> Self {
         Self {
-            head: None,
+            blocks: FreeListHeap::new(),
             end: KERNEL_HEAP_START as usize,
-            free: 0,
         }
-    }
-
-    /// Carves `size` bytes aligned on `align` out of the first block that
-    /// can hold them, leaving the rest of the block in the free list.
-    fn allocate(&mut self, size: usize, align: usize) -> Option<NonNull<u8>> {
-        let mut prev: Option<NonNull<FreeBlock>> = None;
-        let mut current = self.head;
-        while let Some(block) = current {
-            // SAFETY: free list nodes are valid headers inside the heap.
-            let (block_size, next) = unsafe { ((*block.as_ptr()).size, (*block.as_ptr()).next) };
-            let start = block.as_ptr() as usize;
-            let end = start + block_size;
-
-            let mut alloc_start = start.next_multiple_of(align);
-            // A gap in front must be able to hold a free block header.
-            if alloc_start != start && alloc_start - start < BLOCK_ALIGN {
-                alloc_start = (start + BLOCK_ALIGN).next_multiple_of(align);
-            }
-            let alloc_end = alloc_start + size;
-            if alloc_end <= end {
-                match prev {
-                    // SAFETY: `prev` is a valid node of the list.
-                    Some(prev) => unsafe { (*prev.as_ptr()).next = next },
-                    None => self.head = next,
-                }
-                self.free -= block_size;
-                // SAFETY: both pieces are unused parts of the removed block.
-                unsafe {
-                    self.insert(start, alloc_start - start);
-                    self.insert(alloc_end, end - alloc_end);
-                }
-                return NonNull::new(alloc_start as *mut u8);
-            }
-            prev = current;
-            current = next;
-        }
-        None
-    }
-
-    /// Adds `[addr, addr + size)` to the free list, merging it with
-    /// adjacent free blocks. Does nothing if `size` is 0.
-    ///
-    /// # Safety
-    ///
-    /// The range must be mapped, unused, inside the heap and aligned on
-    /// [`BLOCK_ALIGN`], and `size` a multiple of it.
-    unsafe fn insert(&mut self, addr: usize, size: usize) {
-        if size == 0 {
-            return;
-        }
-        debug_assert!(addr.is_multiple_of(BLOCK_ALIGN) && size.is_multiple_of(BLOCK_ALIGN));
-
-        // Find the last block before `addr`.
-        let mut prev: Option<NonNull<FreeBlock>> = None;
-        let mut next = self.head;
-        while let Some(block) = next {
-            if block.as_ptr() as usize > addr {
-                break;
-            }
-            prev = next;
-            // SAFETY: valid node.
-            next = unsafe { (*block.as_ptr()).next };
-        }
-
-        let node = addr as *mut FreeBlock;
-        let mut node_size = size;
-
-        // Merge with the following block.
-        if let Some(n) = next
-            && addr + size == n.as_ptr() as usize
-        {
-            // SAFETY: valid node, being absorbed into the new one.
-            unsafe {
-                node_size += (*n.as_ptr()).size;
-                next = (*n.as_ptr()).next;
-            }
-        }
-
-        // Merge into the preceding block, or link the new node after it.
-        match prev {
-            // SAFETY: valid node.
-            Some(p) if p.as_ptr() as usize + unsafe { (*p.as_ptr()).size } == addr => {
-                // SAFETY: valid node, which absorbs the new range.
-                unsafe {
-                    (*p.as_ptr()).size += node_size;
-                    (*p.as_ptr()).next = next;
-                }
-            }
-            _ => {
-                // SAFETY: the range is unused heap memory, suitably aligned
-                // for a header.
-                unsafe {
-                    node.write(FreeBlock {
-                        size: node_size,
-                        next,
-                    })
-                };
-                let link = NonNull::new(node);
-                match prev {
-                    // SAFETY: valid node.
-                    Some(p) => unsafe { (*p.as_ptr()).next = link },
-                    None => self.head = link,
-                }
-            }
-        }
-        self.free += size;
     }
 
     /// Maps at least `min_size` more bytes at the end of the heap.
@@ -199,7 +69,7 @@ impl Heap {
         }
         self.end = start + size;
         // SAFETY: the range was just mapped and is unused.
-        unsafe { self.insert(start, size) };
+        unsafe { self.blocks.add_region(start, size) };
         true
     }
 }
@@ -214,14 +84,12 @@ static HEAP: KernelHeap = KernelHeap(SpinLock::new(Heap::empty()));
 // honour the requested size and alignment.
 unsafe impl GlobalAlloc for KernelHeap {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        let (size, align) = block_layout(layout);
         let mut heap = self.0.lock();
-        if let Some(ptr) = heap.allocate(size, align) {
+        if let Some(ptr) = heap.blocks.allocate(layout) {
             return ptr.as_ptr();
         }
-        // Worst case: an alignment gap before the block.
-        if heap.grow(size + align)
-            && let Some(ptr) = heap.allocate(size, align)
+        if heap.grow(FreeListHeap::growth_for(layout))
+            && let Some(ptr) = heap.blocks.allocate(layout)
         {
             return ptr.as_ptr();
         }
@@ -229,10 +97,9 @@ unsafe impl GlobalAlloc for KernelHeap {
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        let (size, _) = block_layout(layout);
-        // SAFETY: `ptr` was returned by `alloc` with the same layout, so the
-        // block is `size` bytes of heap memory, aligned on `BLOCK_ALIGN`.
-        unsafe { self.0.lock().insert(ptr as usize, size) };
+        let ptr = NonNull::new(ptr).expect("deallocating a null pointer");
+        // SAFETY: `ptr` was returned by `alloc` with the same layout.
+        unsafe { self.0.lock().blocks.deallocate(ptr, layout) };
     }
 }
 
@@ -253,7 +120,10 @@ pub fn init() {
 /// Heap usage statistics: `(mapped bytes, free bytes)`.
 pub fn stats() -> (usize, usize) {
     let heap = HEAP.0.lock();
-    (heap.end - KERNEL_HEAP_START as usize, heap.free)
+    (
+        heap.end - KERNEL_HEAP_START as usize,
+        heap.blocks.free_bytes(),
+    )
 }
 
 crate::ktest!(

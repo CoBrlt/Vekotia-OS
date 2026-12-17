@@ -6,6 +6,7 @@ use core::sync::atomic::{AtomicU64, Ordering};
 
 use crate::arch::context;
 use crate::mm::stack::KernelStack;
+use crate::mm::{PhysAddr, VirtAddr};
 
 /// Unique thread identifier.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -48,6 +49,10 @@ pub struct Thread {
     pub state: ThreadState,
     /// Stack pointer saved while the thread is not running.
     pub saved_rsp: u64,
+    /// Set by [`interrupt`](super::interrupt): interruptible waits fail.
+    pub interrupted: bool,
+    /// Address space the thread runs in; `None` for the kernel's.
+    pub root: Option<PhysAddr>,
     /// Own stack; `None` for the boot thread, which runs on the stack set
     /// up by the bootloader.
     _stack: Option<KernelStack>,
@@ -65,8 +70,15 @@ impl Thread {
             name,
             state: ThreadState::Ready,
             saved_rsp,
+            interrupted: false,
+            root: None,
             _stack: Some(stack),
         }))
+    }
+
+    /// Top of the thread's own kernel stack, if it has one.
+    pub fn kernel_stack_top(&self) -> Option<VirtAddr> {
+        self._stack.as_ref().map(KernelStack::top)
     }
 
     /// Describes the code currently running as a thread.
@@ -76,6 +88,8 @@ impl Thread {
             name,
             state: ThreadState::Running,
             saved_rsp: 0,
+            interrupted: false,
+            root: None,
             _stack: None,
         })
     }

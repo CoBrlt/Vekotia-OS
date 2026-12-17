@@ -106,6 +106,30 @@ const ENTRIES: usize = 512;
 /// Index of the first PML4 entry of the kernel half of the address space.
 const KERNEL_HALF: usize = 256;
 
+/// PML4 of the kernel address space, set by [`init`].
+static KERNEL_PML4: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// Prepares the kernel half of the active address space to be shared.
+///
+/// Every PML4 entry of the kernel half gets a page directory pointer
+/// table, so that process address spaces can copy these entries once: a
+/// mapping the kernel adds later lands in a shared lower-level table and
+/// is visible in every address space.
+pub fn init() {
+    let space = AddressSpace::current();
+    let pml4 = table_entries(space.pml4);
+    let mut allocated = 0;
+    for entry in &mut pml4[KERNEL_HALF..] {
+        if *entry & PageFlags::PRESENT.bits() == 0 {
+            let table = frame::allocate_zeroed().expect("cannot allocate kernel page tables");
+            *entry = table.as_u64() | (PageFlags::PRESENT | PageFlags::WRITABLE).bits();
+            allocated += 1;
+        }
+    }
+    KERNEL_PML4.store(space.pml4.as_u64(), core::sync::atomic::Ordering::Relaxed);
+    crate::debug!("kernel half shared ({} tables added)", allocated);
+}
+
 /// An address space, identified by its PML4.
 #[derive(Debug)]
 pub struct AddressSpace {
@@ -113,6 +137,60 @@ pub struct AddressSpace {
 }
 
 impl AddressSpace {
+    /// Returns the kernel address space, used by kernel threads.
+    pub fn kernel() -> Self {
+        let pml4 = KERNEL_PML4.load(core::sync::atomic::Ordering::Relaxed);
+        assert_ne!(pml4, 0, "paging is not initialised");
+        Self {
+            pml4: PhysAddr::new(pml4),
+        }
+    }
+
+    /// Creates an address space with an empty user half and the shared
+    /// kernel half.
+    pub fn new_user() -> Option<Self> {
+        let pml4 = frame::allocate_zeroed()?;
+        let kernel = table_entries(Self::kernel().pml4);
+        table_entries(pml4)[KERNEL_HALF..].copy_from_slice(&kernel[KERNEL_HALF..]);
+        Some(Self { pml4 })
+    }
+
+    /// Physical address of the PML4, the value loaded in CR3.
+    pub fn root(&self) -> PhysAddr {
+        self.pml4
+    }
+
+    /// Makes the address space whose PML4 is at `root` the active one.
+    ///
+    /// # Safety
+    ///
+    /// `root` must be the PML4 of a live address space sharing the kernel
+    /// half, and must stay alive while active.
+    pub unsafe fn activate(root: PhysAddr) {
+        // SAFETY: guaranteed by the caller; the kernel half, where the
+        // running code lives, is identical in every address space.
+        unsafe { asm!("mov cr3, {}", in(reg) root.as_u64(), options(nostack, preserves_flags)) };
+    }
+
+    /// Frees an address space created by [`new_user`](Self::new_user):
+    /// every frame mapped in its user half, the page tables of that half,
+    /// and the PML4.
+    ///
+    /// # Safety
+    ///
+    /// The address space must not be active, and nothing may use the
+    /// frames it maps.
+    pub unsafe fn destroy_user(self) {
+        assert!(!self.is_active(), "cannot destroy the active address space");
+        let pml4 = table_entries(self.pml4);
+        for entry in &mut pml4[..KERNEL_HALF] {
+            if *entry & PageFlags::PRESENT.bits() != 0 {
+                free_table(PhysAddr::new(*entry & ADDRESS_MASK), 3, true);
+                *entry = 0;
+            }
+        }
+        frame::free(self.pml4, 1);
+    }
     /// Returns the active address space.
     pub fn current() -> Self {
         let cr3: u64;
@@ -218,7 +296,7 @@ impl AddressSpace {
         let pml4 = table_entries(self.pml4);
         for entry in &mut pml4[..KERNEL_HALF] {
             if *entry & PageFlags::PRESENT.bits() != 0 {
-                free_table(PhysAddr::new(*entry & ADDRESS_MASK), 3);
+                free_table(PhysAddr::new(*entry & ADDRESS_MASK), 3, false);
                 *entry = 0;
             }
         }
@@ -229,15 +307,20 @@ impl AddressSpace {
 }
 
 /// Frees a page table of the given level (3 = PDPT, 2 = PD, 1 = PT) and
-/// every lower-level table it references.
-fn free_table(table: PhysAddr, level: usize) {
-    if level > 1 {
-        for &entry in table_entries(table).iter() {
-            let present = entry & PageFlags::PRESENT.bits() != 0;
-            let huge = entry & PageFlags::HUGE.bits() != 0;
-            if present && !huge {
-                free_table(PhysAddr::new(entry & ADDRESS_MASK), level - 1);
-            }
+/// every lower-level table it references. With `free_pages`, the 4 KiB
+/// frames mapped by the leaf entries are freed too.
+fn free_table(table: PhysAddr, level: usize, free_pages: bool) {
+    for &entry in table_entries(table).iter() {
+        let present = entry & PageFlags::PRESENT.bits() != 0;
+        let huge = level > 1 && entry & PageFlags::HUGE.bits() != 0;
+        let target = PhysAddr::new(entry & ADDRESS_MASK);
+        if !present || huge {
+            continue;
+        }
+        if level > 1 {
+            free_table(target, level - 1, free_pages);
+        } else if free_pages {
+            frame::free(target, 1);
         }
     }
     frame::free(table, 1);
@@ -331,5 +414,40 @@ crate::ktest!(
         assert_eq!(space.unmap(VIRT), Err(MapError::NotMapped));
         assert!(space.translate(VIRT).is_none());
         frame::free(frame, 1);
+    }
+);
+
+crate::ktest!(
+    fn user_address_spaces_share_the_kernel_half() {
+        const USER_PAGE: VirtAddr = VirtAddr::new(0x40_0000);
+        let kernel = AddressSpace::current();
+        let heap = alloc::boxed::Box::new(0u64);
+        let before = frame::stats().free;
+
+        let mut space = AddressSpace::new_user().unwrap();
+        let page = frame::allocate_zeroed().unwrap();
+        space
+            .map(USER_PAGE, page, PageFlags::USER | PageFlags::WRITABLE)
+            .unwrap();
+        assert_eq!(space.translate(USER_PAGE).map(|(p, _)| p), Some(page));
+        assert!(kernel.translate(USER_PAGE).is_none());
+
+        // Kernel mappings, even recent ones, are visible in both.
+        let text = VirtAddr::new(user_address_spaces_share_the_kernel_half as *const () as u64);
+        assert_eq!(space.translate(text), kernel.translate(text));
+        let heap = VirtAddr::new(&raw const *heap as u64);
+        assert_eq!(space.translate(heap), kernel.translate(heap));
+
+        // Switching to it keeps the kernel running.
+        // SAFETY: the address space shares the kernel half and outlives
+        // its activation.
+        unsafe {
+            AddressSpace::activate(space.root());
+            AddressSpace::activate(kernel.root());
+        }
+
+        // SAFETY: inactive, and the mapped frame is not used elsewhere.
+        unsafe { space.destroy_user() };
+        assert_eq!(frame::stats().free, before, "every frame is returned");
     }
 );

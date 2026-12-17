@@ -3,6 +3,7 @@
 use core::sync::atomic::{AtomicPtr, Ordering};
 
 use vekotia_bootinfo::{BOOTINFO_VERSION, BootInfo, MemoryRegionKind};
+use vekotia_initrd::Initrd;
 
 static BOOT_INFO: AtomicPtr<BootInfo> = AtomicPtr::new(core::ptr::null_mut());
 
@@ -29,6 +30,19 @@ pub fn validate(info: &'static BootInfo) -> &'static BootInfo {
     }
     BOOT_INFO.store(core::ptr::from_ref(info).cast_mut(), Ordering::Release);
     info
+}
+
+/// Returns the initial ramdisk, if the bootloader provided a valid one.
+pub fn initrd() -> Option<Initrd<'static>> {
+    // SAFETY: the bootloader loaded the initrd in `Modules` memory, which
+    // the kernel never reuses.
+    let data = unsafe { info().initrd.as_slice() };
+    if data.is_empty() {
+        return None;
+    }
+    Initrd::parse(data)
+        .inspect_err(|err| crate::error!("initrd: {err}"))
+        .ok()
 }
 
 /// Logs a summary of the boot information.
@@ -76,6 +90,14 @@ pub fn report(info: &BootInfo) {
         );
     } else {
         crate::info!("framebuffer: none");
+    }
+    match initrd() {
+        Some(initrd) => crate::info!(
+            "initrd: {} files, {} KiB",
+            initrd.len(),
+            info.initrd.size >> 10
+        ),
+        None => crate::warn!("no valid initrd: no user program can be started"),
     }
     if info.rsdp_phys != 0 {
         crate::info!("acpi: rsdp at {:#x}", info.rsdp_phys);
@@ -159,5 +181,24 @@ crate::ktest!(
         let info = info();
         let entry = crate::_start as *const () as u64;
         assert!((info.kernel.virt_base..info.kernel.virt_base + info.kernel.size).contains(&entry));
+    }
+);
+
+crate::ktest!(
+    fn initrd_is_loaded_and_valid() {
+        let info = info();
+        assert_ne!(
+            info.initrd.size, 0,
+            "the build tool always provides an initrd"
+        );
+        assert!(initrd().is_some());
+        // SAFETY: see `report`.
+        let regions = unsafe { info.memory_map.as_slice() };
+        let phys = info.initrd.address - info.physical_memory_offset;
+        assert!(
+            regions
+                .iter()
+                .any(|r| r.kind == MemoryRegionKind::Modules && (r.start..r.end()).contains(&phys))
+        );
     }
 );

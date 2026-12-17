@@ -30,6 +30,8 @@ pub enum MemoryRegionKind {
     Unusable = 11,
     /// Any other reserved range.
     Reserved = 12,
+    /// Modules loaded by the bootloader, such as the initrd.
+    Modules = 13,
 }
 
 impl MemoryRegionKind {

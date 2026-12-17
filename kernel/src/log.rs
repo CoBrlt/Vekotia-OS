@@ -44,11 +44,16 @@ pub fn print(args: fmt::Arguments<'_>) {
 
 /// Writes one log record. Used by the level macros.
 pub fn log(level: Level, module: &str, args: fmt::Arguments<'_>) {
+    let source = module.strip_prefix("vekotia_kernel::").unwrap_or("kernel");
+    log_as(level, source, args);
+}
+
+/// Writes one log record on behalf of `source`, such as a process.
+pub fn log_as(level: Level, source: &str, args: fmt::Arguments<'_>) {
     if level < MIN_LEVEL {
         return;
     }
     crate::arch::with_debug_console(|console| {
-        let module = module.strip_prefix("vekotia_kernel::").unwrap_or("kernel");
         let ms = crate::time::uptime_ms();
         let _ = writeln!(
             console,
@@ -56,7 +61,7 @@ pub fn log(level: Level, module: &str, args: fmt::Arguments<'_>) {
             ms / 1000,
             ms % 1000,
             level.tag(),
-            module,
+            source,
             args
         );
     });

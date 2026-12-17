@@ -52,18 +52,18 @@ pub fn breakpoint_count() -> u64 {
 
 /// Handles CPU exception `frame.vector`.
 pub fn handle(frame: &mut InterruptFrame) {
+    if crate::arch::syscall::is_user_segment(frame.cs) {
+        handle_user(frame);
+    }
     match frame.vector {
         BREAKPOINT => {
             BREAKPOINTS.fetch_add(1, Ordering::Relaxed);
             crate::debug!("breakpoint at {:#x}", frame.rip);
         }
         PAGE_FAULT => {
-            let address: u64;
-            // SAFETY: reading CR2 has no side effects.
-            unsafe { asm!("mov {}, cr2", out(reg) address, options(nomem, nostack)) };
             panic!(
                 "page fault at {:#x} ({})\n{:?}",
-                address,
+                fault_address(),
                 PageFaultError(frame.error_code),
                 frame
             );
@@ -73,6 +73,39 @@ pub fn handle(frame: &mut InterruptFrame) {
             NAMES[vector as usize], frame
         ),
     }
+}
+
+/// Handles an exception raised by user code: the process is terminated.
+fn handle_user(frame: &InterruptFrame) -> ! {
+    let name = NAMES[frame.vector as usize];
+    if frame.vector == PAGE_FAULT {
+        crate::process::on_user_fault(
+            frame.vector,
+            format_args!(
+                "{} at {:#x} ({}), rip {:#x}",
+                name,
+                fault_address(),
+                PageFaultError(frame.error_code),
+                frame.rip
+            ),
+        )
+    } else {
+        crate::process::on_user_fault(
+            frame.vector,
+            format_args!(
+                "{} (error {:#x}), rip {:#x}",
+                name, frame.error_code, frame.rip
+            ),
+        )
+    }
+}
+
+/// Address that caused the last page fault.
+fn fault_address() -> u64 {
+    let address: u64;
+    // SAFETY: reading CR2 has no side effects.
+    unsafe { asm!("mov {}, cr2", out(reg) address, options(nomem, nostack)) };
+    address
 }
 
 /// Human-readable decoding of a page fault error code.

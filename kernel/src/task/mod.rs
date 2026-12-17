@@ -16,9 +16,10 @@ use alloc::boxed::Box;
 use alloc::sync::Arc;
 
 pub use thread::{ThreadId, ThreadState};
-pub use wait::WaitQueue;
+pub use wait::{Wait, WaitError, WaitQueue};
 
 use crate::arch::interrupts::without_interrupts;
+use crate::mm::PhysAddr;
 use thread::Thread;
 
 /// Length of a time slice, in timer ticks.
@@ -36,6 +37,22 @@ pub fn init() {
 ///
 /// Panics if no stack can be allocated.
 pub fn spawn(name: &'static str, f: impl FnOnce() + Send + 'static) -> JoinHandle {
+    spawn_in(name, None, f)
+}
+
+/// Spawns a thread running `f` in the address space whose root table is
+/// `root` (`None`: the kernel's). The address space must outlive the
+/// thread, or the thread must leave it first with
+/// [`leave_address_space`].
+///
+/// # Panics
+///
+/// Panics if no stack can be allocated.
+pub fn spawn_in(
+    name: &'static str,
+    root: Option<PhysAddr>,
+    f: impl FnOnce() + Send + 'static,
+) -> JoinHandle {
     let completion = Arc::new(Completion::default());
     let done = completion.clone();
     let body: Box<dyn FnOnce() + Send> = Box::new(move || {
@@ -44,7 +61,8 @@ pub fn spawn(name: &'static str, f: impl FnOnce() + Send + 'static) -> JoinHandl
             .store(true, core::sync::atomic::Ordering::Release);
         done.waiters.wake_all();
     });
-    let thread = Thread::new(name, body).expect("cannot allocate a kernel stack");
+    let mut thread = Thread::new(name, body).expect("cannot allocate a kernel stack");
+    thread.root = root;
     let id = thread.id;
     without_interrupts(|| scheduler::lock().enqueue(thread));
     JoinHandle { id, completion }
@@ -57,19 +75,39 @@ pub fn yield_now() {
 
 /// Blocks the calling thread for at least `ms` milliseconds.
 pub fn sleep_ms(ms: u64) {
-    // One extra tick: the current one is already partly elapsed.
-    let ticks = (ms * crate::arch::TIMER_HZ).div_ceil(1000).max(1);
-    let wake_at = crate::time::ticks() + ticks + 1;
-    without_interrupts(|| {
-        scheduler::lock().sleep_until(wake_at);
-        scheduler::schedule(ThreadState::Blocked);
-    });
+    let wait = Wait {
+        interruptible: false,
+        ..Wait::timeout_ms(ms.max(1))
+    };
+    let result = WaitQueue::new().wait(|| false, wait);
+    debug_assert_eq!(result, Err(WaitError::TimedOut));
+}
+
+/// Like [`sleep_ms`], but returns early with `Err` if the thread is
+/// interrupted.
+pub fn sleep_ms_interruptible(ms: u64) -> Result<(), WaitError> {
+    match WaitQueue::new().wait(|| false, Wait::timeout_ms(ms.max(1))) {
+        Err(WaitError::TimedOut) => Ok(()),
+        other => other.and(Err(WaitError::Interrupted)),
+    }
+}
+
+/// Interrupts thread `id`: its interruptible waits, current and future,
+/// fail with [`WaitError::Interrupted`]. Used to terminate processes.
+/// Returns `false` if the thread does not exist.
+pub fn interrupt(id: ThreadId) -> bool {
+    without_interrupts(|| scheduler::lock().interrupt(id))
 }
 
 /// Terminates the calling thread.
 pub fn exit() -> ! {
     without_interrupts(|| scheduler::schedule(ThreadState::Dead));
     unreachable!("a dead thread was scheduled again");
+}
+
+/// Moves the calling thread to the kernel address space.
+pub fn leave_address_space() {
+    without_interrupts(|| scheduler::lock().leave_address_space());
 }
 
 /// Identifier of the calling thread.

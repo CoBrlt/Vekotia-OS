@@ -4,12 +4,11 @@ use core::ffi::c_void;
 use core::{mem, ptr, slice};
 
 use vekotia_bootinfo::layout::PAGE_SIZE;
-use vekotia_uefi::Handle;
-use vekotia_uefi::boot::memory_type;
 use vekotia_uefi::proto::file::{
     FILE_INFO_GUID, FILE_MODE_READ, File, FileInfoHeader, SimpleFileSystem,
 };
 use vekotia_uefi::proto::loaded_image::LoadedImage;
+use vekotia_uefi::{Handle, Status};
 
 use crate::error::BootError;
 use crate::system;
@@ -25,8 +24,14 @@ impl Drop for FileGuard {
 }
 
 /// Reads the whole file at `path` (null-terminated UCS-2) on the boot volume
-/// into freshly allocated `LoaderData` pages.
-pub fn read_file(image: Handle, path: &[u16]) -> Result<&'static [u8], BootError> {
+/// into freshly allocated pages tagged with `memory_type`.
+///
+/// Returns `Ok(None)` if the file does not exist.
+pub fn read_file(
+    image: Handle,
+    path: &[u16],
+    memory_type: u32,
+) -> Result<Option<&'static [u8]>, BootError> {
     let loaded_image = system::handle_protocol::<LoadedImage>(image)?;
     // SAFETY: the firmware returned a valid loaded image protocol.
     let device = unsafe { (*loaded_image).device_handle };
@@ -41,26 +46,31 @@ pub fn read_file(image: Handle, path: &[u16]) -> Result<&'static [u8], BootError
 
     let mut file = ptr::null_mut();
     // SAFETY: `root.0` is an open directory and `path` is null-terminated.
-    unsafe { ((*root.0).open)(root.0, &mut file, path.as_ptr(), FILE_MODE_READ, 0) }
-        .to_result()
-        .map_err(|s| BootError::Uefi("Open kernel file", s))?;
+    match unsafe { ((*root.0).open)(root.0, &mut file, path.as_ptr(), FILE_MODE_READ, 0) } {
+        Status::NOT_FOUND => return Ok(None),
+        status => status
+            .to_result()
+            .map_err(|s| BootError::Uefi("Open file", s))?,
+    }
     let file = FileGuard(file);
 
     let size = file_size(&file)?;
     let pages = (size as u64).div_ceil(PAGE_SIZE).max(1);
-    let buffer = system::allocate_pages(memory_type::LOADER_DATA, pages)?;
+    let buffer = system::allocate_pages(memory_type, pages)?;
 
     let mut read = size;
     // SAFETY: `buffer` holds at least `size` bytes.
     unsafe { ((*file.0).read)(file.0, &mut read, buffer as *mut c_void) }
         .to_result()
-        .map_err(|s| BootError::Uefi("Read kernel file", s))?;
+        .map_err(|s| BootError::Uefi("Read file", s))?;
     if read != size {
-        return Err(BootError::InvalidKernel("short read"));
+        return Err(BootError::ShortRead);
     }
 
     // SAFETY: the pages are never freed and now hold `size` initialised bytes.
-    Ok(unsafe { slice::from_raw_parts(buffer as *const u8, size) })
+    Ok(Some(unsafe {
+        slice::from_raw_parts(buffer as *const u8, size)
+    }))
 }
 
 fn file_size(file: &FileGuard) -> Result<usize, BootError> {

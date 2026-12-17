@@ -135,6 +135,7 @@ pub fn region_kind(ty: u32) -> MemoryRegionKind {
         oem_type::KERNEL_STACK => K::KernelStack,
         oem_type::PAGE_TABLES => K::PageTables,
         oem_type::BOOT_INFO => K::BootInfo,
+        oem_type::MODULES => K::Modules,
         _ => K::Reserved,
     }
 }
