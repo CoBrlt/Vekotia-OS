@@ -19,18 +19,22 @@ SECTIONS
 {
     . = 0x400000;
 
-    .text : ALIGN(4K)
+    .text :
     {
         *(.text .text.*)
     } :text
 
-    .rodata : ALIGN(4K)
+    . = ALIGN(4K);
+    .rodata :
     {
         *(.rodata .rodata.*)
         *(.got .got.*)
     } :rodata
 
-    .data : ALIGN(4K)
+    /* Aligning the location counter rather than `.data` keeps the data
+     * segment page aligned even when `.data` is empty. */
+    . = ALIGN(4K);
+    .data :
     {
         *(.data .data.*)
         *(.data.rel.ro .data.rel.ro.*)
