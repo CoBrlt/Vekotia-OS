@@ -73,10 +73,7 @@ pub fn init() {
         scheduler.current = Some(Thread::bootstrap("kmain"));
     });
     RUNNING.store(true, Ordering::Release);
-    crate::info!(
-        "scheduler: round-robin, {} ticks per slice",
-        TIME_SLICE_TICKS
-    );
+    crate::info!("round-robin, {} ticks per slice", TIME_SLICE_TICKS);
 }
 
 impl Scheduler {

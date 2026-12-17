@@ -26,6 +26,15 @@ impl Level {
     }
 }
 
+/// Least severe level that is printed: everything in debug builds, but
+/// not in release builds or under the test harness, whose output must stay
+/// readable.
+const MIN_LEVEL: Level = if cfg!(debug_assertions) && !cfg!(feature = "ktest") {
+    Level::Debug
+} else {
+    Level::Info
+};
+
 /// Writes formatted text as is. Used by [`kprint!`](crate::kprint).
 pub fn print(args: fmt::Arguments<'_>) {
     crate::arch::with_debug_console(|console| {
@@ -35,6 +44,9 @@ pub fn print(args: fmt::Arguments<'_>) {
 
 /// Writes one log record. Used by the level macros.
 pub fn log(level: Level, module: &str, args: fmt::Arguments<'_>) {
+    if level < MIN_LEVEL {
+        return;
+    }
     crate::arch::with_debug_console(|console| {
         let module = module.strip_prefix("vekotia_kernel::").unwrap_or("kernel");
         let ms = crate::time::uptime_ms();

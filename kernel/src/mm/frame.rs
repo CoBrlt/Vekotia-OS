@@ -212,7 +212,7 @@ pub fn init(regions: &[MemoryRegion]) {
     let allocator = unsafe { FrameAllocator::new(regions) };
     let stats = allocator.stats();
     crate::info!(
-        "frames: {} MiB free of {} MiB managed",
+        "{} MiB free of {} MiB managed",
         (stats.free as u64 * PAGE_SIZE) >> 20,
         (stats.total as u64 * PAGE_SIZE) >> 20
     );

@@ -269,7 +269,7 @@ mod tests {
             drop(request_tx);
             server.join();
             crate::info!(
-                "ipc: {} round trips, {} cycles each on average",
+                "{} round trips, {} cycles each on average",
                 ROUND_TRIPS,
                 cycles
             );
