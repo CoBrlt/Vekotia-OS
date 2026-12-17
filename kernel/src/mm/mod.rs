@@ -3,7 +3,8 @@
 //! - [`addr`]: physical and virtual address types;
 //! - [`frame`]: allocator of physical 4 KiB frames;
 //! - [`heap`]: kernel heap backing the `alloc` crate;
-//! - [`layout`]: kernel-private virtual memory regions.
+//! - [`layout`]: kernel-private virtual memory regions;
+//! - [`stack`]: guarded kernel thread stacks.
 //!
 //! Page tables are architecture-specific and live in `arch::paging`.
 
@@ -11,6 +12,7 @@ pub mod addr;
 pub mod frame;
 pub mod heap;
 pub mod layout;
+pub mod stack;
 
 pub use addr::{PhysAddr, VirtAddr};
 

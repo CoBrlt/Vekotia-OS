@@ -47,6 +47,7 @@ Le kernel utilise la moitié haute de l'espace canonique 48 bits.
 | `0x0000_0000_0000_0000`   | ≤ 128 Tio     | Espace utilisateur (futur). Pendant le démarrage : identité de la mémoire physique, retirée par le kernel dès que l'allocateur de frames est prêt |
 | `0xffff_8000_0000_0000`   | ≤ 64 Tio      | *HHDM* : projection directe de toute la mémoire physique |
 | `0xffff_c000_0000_0000`   | ≤ 64 Gio      | Tas du kernel, étendu à la demande |
+| `0xffff_e000_0000_0000`   | 4 Gio         | Piles des threads du kernel : emplacements de 64 Kio, page de garde non projetée en bas de chacun |
 | `0xffff_ffff_8000_0000`   | 2 Gio         | Image du kernel (modèle de code `kernel`) |
 
 - La **HHDM** (*higher-half direct map*) permet au kernel d'accéder à
@@ -64,6 +65,7 @@ Le kernel utilise la moitié haute de l'espace canonique 48 bits.
 |--------|--------|----------|
 | Frames physiques | `mm::frame` | Bitmap d'un bit par frame de 4 Kio, construite depuis la carte mémoire ; recherche *next-fit*, blocs contigus alignés possibles |
 | Pagination | `arch::paging` | Tables à 4 niveaux manipulées via la HHDM ; `map`, `unmap`, `translate` sur n'importe quel espace d'adressage |
+| Piles | `mm::stack` | 32 Kio projetées par thread, précédées d'une page de garde : un débordement provoque une faute au lieu d'une corruption |
 | Tas | `mm::heap` | Liste libre triée par adresse, *first-fit* avec fusion des voisins ; croissance par projection de nouvelles frames. Alimente la crate `alloc` |
 
 Ordre d'initialisation : GDT/TSS → IDT → allocateur de frames → retrait de

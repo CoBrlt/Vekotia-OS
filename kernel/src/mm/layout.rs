@@ -9,3 +9,12 @@ pub const KERNEL_HEAP_START: u64 = 0xffff_c000_0000_0000;
 
 /// Maximum size of the kernel heap.
 pub const KERNEL_HEAP_MAX_SIZE: u64 = 64 * 1024 * 1024 * 1024;
+
+/// Start of the kernel thread stack slots.
+pub const KERNEL_STACKS_START: u64 = 0xffff_e000_0000_0000;
+
+/// Virtual size of a stack slot, guard page included.
+pub const KERNEL_STACK_SLOT_SIZE: u64 = 64 * 1024;
+
+/// Maximum number of kernel stacks.
+pub const KERNEL_STACK_SLOTS: u64 = 65_536;
