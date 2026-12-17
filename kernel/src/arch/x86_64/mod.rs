@@ -1,6 +1,8 @@
 //! x86_64 support.
 
 pub mod port;
+#[cfg_attr(not(feature = "ktest"), allow(dead_code))]
+pub mod qemu;
 pub mod serial;
 
 /// Earliest architecture initialisation, before logging is available.

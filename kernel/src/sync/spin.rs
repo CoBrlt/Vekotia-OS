@@ -99,3 +99,14 @@ impl<T: fmt::Debug> fmt::Debug for SpinLockGuard<'_, T> {
         fmt::Debug::fmt(&**self, f)
     }
 }
+
+crate::ktest!(
+    fn spin_lock_is_exclusive() {
+        let lock = SpinLock::new(1);
+        let mut guard = lock.lock();
+        assert!(lock.try_lock().is_none());
+        *guard += 1;
+        drop(guard);
+        assert_eq!(*lock.try_lock().expect("lock is free"), 2);
+    }
+);

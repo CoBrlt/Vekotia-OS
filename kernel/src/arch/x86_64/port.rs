@@ -31,3 +31,16 @@ pub unsafe fn inb(port: u16) -> u8 {
     };
     value
 }
+
+/// Writes a 32-bit value to an I/O port.
+///
+/// # Safety
+///
+/// Same as [`outb`].
+#[inline]
+pub unsafe fn outl(port: u16, value: u32) {
+    // SAFETY: guaranteed by the caller.
+    unsafe {
+        asm!("out dx, eax", in("dx") port, in("eax") value, options(nomem, nostack, preserves_flags))
+    };
+}

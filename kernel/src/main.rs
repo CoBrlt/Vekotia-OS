@@ -8,6 +8,7 @@
 
 mod arch;
 mod boot;
+mod ktest;
 mod log;
 mod panic;
 mod sync;
@@ -29,5 +30,10 @@ pub extern "sysv64" fn _start(boot_info: &'static BootInfo) -> ! {
     boot::report(boot_info);
 
     info!("boot complete");
+
+    #[cfg(feature = "ktest")]
+    ktest::run_all();
+
+    #[cfg(not(feature = "ktest"))]
     arch::halt_forever()
 }

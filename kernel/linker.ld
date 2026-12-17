@@ -37,6 +37,14 @@ SECTIONS
         __rodata_end = .;
     } :rodata
 
+    /* Descriptors registered with the `ktest!` macro. */
+    .ktest : ALIGN(8)
+    {
+        __ktest_start = .;
+        KEEP(*(.ktest))
+        __ktest_end = .;
+    } :rodata
+
     .data : ALIGN(4K)
     {
         __data_start = .;
