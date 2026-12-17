@@ -1,5 +1,6 @@
 //! x86_64 support.
 
+pub mod gdt;
 pub mod port;
 #[cfg_attr(not(feature = "ktest"), allow(dead_code))]
 pub mod qemu;
@@ -8,6 +9,12 @@ pub mod serial;
 /// Earliest architecture initialisation, before logging is available.
 pub fn early_init() {
     serial::COM1.lock().init();
+}
+
+/// Installs the kernel's own CPU structures, replacing the firmware's.
+pub fn init() {
+    gdt::init();
+    crate::debug!("gdt and tss loaded");
 }
 
 /// Stops the current CPU forever, with interrupts disabled.

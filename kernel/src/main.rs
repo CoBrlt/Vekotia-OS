@@ -29,6 +29,8 @@ pub extern "sysv64" fn _start(boot_info: &'static BootInfo) -> ! {
     let boot_info = boot::validate(boot_info);
     boot::report(boot_info);
 
+    arch::init();
+
     info!("boot complete");
 
     #[cfg(feature = "ktest")]

@@ -48,6 +48,13 @@ impl<T> SpinLock<T> {
             .map(|_| SpinLockGuard { lock: self })
     }
 
+    /// Returns a raw pointer to the protected value, without locking.
+    ///
+    /// Useful to hand the address of a structure to the hardware.
+    pub const fn data_ptr(&self) -> *mut T {
+        self.value.get()
+    }
+
     /// Releases the lock without a guard.
     ///
     /// # Safety
