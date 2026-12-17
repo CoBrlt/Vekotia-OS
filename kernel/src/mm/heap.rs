@@ -290,7 +290,7 @@ crate::ktest!(
         let (mapped_before, _) = stats();
         let layout = Layout::from_size_align(INITIAL_SIZE * 2, 4096).unwrap();
         // SAFETY: the layout has a non-zero size.
-        let ptr = unsafe { alloc::alloc::alloc(layout) };
+        let ptr = core::hint::black_box(unsafe { alloc::alloc::alloc(layout) });
         assert!(!ptr.is_null());
         assert!((ptr as usize).is_multiple_of(4096));
         // SAFETY: the allocation is `layout.size()` bytes long.
