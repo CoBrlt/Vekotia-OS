@@ -1,0 +1,10 @@
+[package]
+name = "vekotia-elf"
+description = "Minimal no_std ELF64 parser"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

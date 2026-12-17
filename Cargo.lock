@@ -5,3 +5,7 @@ version = 4
 [[package]]
 name = "vekotia-bootinfo"
 version = "0.1.0"
+
+[[package]]
+name = "vekotia-elf"
+version = "0.1.0"
