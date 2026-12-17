@@ -46,7 +46,6 @@ const PAGE_FAULT: u64 = 14;
 static BREAKPOINTS: AtomicU64 = AtomicU64::new(0);
 
 /// Number of breakpoint exceptions handled so far.
-#[cfg_attr(not(feature = "ktest"), allow(dead_code))]
 pub fn breakpoint_count() -> u64 {
     BREAKPOINTS.load(Ordering::Relaxed)
 }

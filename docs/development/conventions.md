@@ -14,6 +14,10 @@
 - Lints : définis au niveau du workspace (`[workspace.lints]`) ; chaque crate
   les hérite via `[lints] workspace = true`. `cargo xtask check` doit passer
   sans avertissement.
+- Le kernel est analysé deux fois : avec la feature `ktest`, qui exerce
+  toute son API, sans aucune tolérance ; et sans elle, en tolérant le code
+  mort, car certains services ne sont utilisés que par les tests tant que
+  leurs premiers clients n'existent pas.
 - Les crates du cœur (`boot`, `kernel`, `libs/*`) n'ont **aucune dépendance
   externe** pour l'instant (voir [ADR 0002](../adr/0002-dependances-externes.md)).
 - Les bibliothèques `libs/*` sont `no_std` et testables sur l'hôte

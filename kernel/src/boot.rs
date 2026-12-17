@@ -7,7 +7,6 @@ use vekotia_bootinfo::{BOOTINFO_VERSION, BootInfo, MemoryRegionKind};
 static BOOT_INFO: AtomicPtr<BootInfo> = AtomicPtr::new(core::ptr::null_mut());
 
 /// Returns the boot information recorded by [`validate`].
-#[cfg_attr(not(feature = "ktest"), allow(dead_code))]
 pub fn info() -> &'static BootInfo {
     let info = BOOT_INFO.load(Ordering::Acquire);
     assert!(!info.is_null(), "boot information not validated yet");

@@ -173,7 +173,6 @@ fn stack_top(stack: *const Stack) -> u64 {
 }
 
 /// Returns the current code segment selector.
-#[cfg_attr(not(feature = "ktest"), allow(dead_code))]
 pub fn code_selector() -> u16 {
     let cs: u16;
     // SAFETY: reading CS has no side effects.

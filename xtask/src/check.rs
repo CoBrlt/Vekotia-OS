@@ -33,6 +33,9 @@ pub fn check() -> Result {
         "-D",
         "warnings",
     ]))?;
+    // The kernel is linted with the test harness, which exercises its whole
+    // API, and without it. Some kernel services are only used by tests until
+    // the code that needs them lands, so dead code is allowed in the latter.
     run_command(cargo().args([
         "clippy",
         "--package",
@@ -44,6 +47,18 @@ pub fn check() -> Result {
         "--",
         "-D",
         "warnings",
+    ]))?;
+    run_command(cargo().args([
+        "clippy",
+        "--package",
+        "vekotia-kernel",
+        "--target",
+        KERNEL_TARGET,
+        "--",
+        "-D",
+        "warnings",
+        "-A",
+        "dead_code",
     ]))?;
     Ok(())
 }

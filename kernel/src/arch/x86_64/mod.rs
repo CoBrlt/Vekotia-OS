@@ -3,7 +3,6 @@
 pub mod gdt;
 pub mod interrupts;
 pub mod port;
-#[cfg_attr(not(feature = "ktest"), allow(dead_code))]
 pub mod qemu;
 pub mod serial;
 

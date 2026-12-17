@@ -3,7 +3,7 @@
 mod exceptions;
 mod idt;
 
-use core::arch::{asm, global_asm};
+use core::arch::global_asm;
 use core::fmt;
 
 use crate::sync::SpinLock;
@@ -105,7 +105,6 @@ static HANDLERS: SpinLock<[Option<Handler>; VECTOR_COUNT]> = SpinLock::new([None
 /// # Panics
 ///
 /// Panics if the vector is reserved or already has a handler.
-#[cfg_attr(not(feature = "ktest"), allow(dead_code))]
 pub fn register(vector: u8, handler: Handler) {
     assert!(
         vector >= FIRST_IRQ_VECTOR,
@@ -120,7 +119,6 @@ pub fn register(vector: u8, handler: Handler) {
 }
 
 /// Removes the handler of `vector`.
-#[cfg_attr(not(feature = "ktest"), allow(dead_code))]
 pub fn unregister(vector: u8) {
     HANDLERS.lock()[usize::from(vector)] = None;
 }
@@ -159,7 +157,7 @@ crate::ktest!(
     fn breakpoint_exception_returns() {
         let before = exceptions::breakpoint_count();
         // SAFETY: `int3` is handled by the breakpoint handler, which returns.
-        unsafe { asm!("int3", options(nomem, nostack)) };
+        unsafe { core::arch::asm!("int3", options(nomem, nostack)) };
         assert_eq!(exceptions::breakpoint_count(), before + 1);
     }
 );
@@ -176,7 +174,9 @@ crate::ktest!(
         });
         let result: u64;
         // SAFETY: the vector has a handler that only modifies `rax`.
-        unsafe { asm!("int 0x80", inout("rax") 0xabcd_u64 => result, options(nostack)) };
+        unsafe {
+            core::arch::asm!("int 0x80", inout("rax") 0xabcd_u64 => result, options(nostack))
+        };
         unregister(VECTOR);
 
         assert_eq!(
