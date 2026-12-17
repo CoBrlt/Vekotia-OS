@@ -18,10 +18,10 @@ pub enum Level {
 impl Level {
     fn tag(self) -> &'static str {
         match self {
-            Self::Debug => "debug",
-            Self::Info => "info ",
-            Self::Warn => "warn ",
-            Self::Error => "error",
+            Self::Debug => "DEBUG",
+            Self::Info => "INFO ",
+            Self::Warn => "WARN ",
+            Self::Error => "ERROR",
         }
     }
 }
@@ -37,7 +37,16 @@ pub fn print(args: fmt::Arguments<'_>) {
 pub fn log(level: Level, module: &str, args: fmt::Arguments<'_>) {
     crate::arch::with_debug_console(|console| {
         let module = module.strip_prefix("vekotia_kernel::").unwrap_or("kernel");
-        let _ = writeln!(console, "[{}] {}: {}", level.tag(), module, args);
+        let ms = crate::time::uptime_ms();
+        let _ = writeln!(
+            console,
+            "[{:4}.{:03}] {} {}: {}",
+            ms / 1000,
+            ms % 1000,
+            level.tag(),
+            module,
+            args
+        );
     });
 }
 

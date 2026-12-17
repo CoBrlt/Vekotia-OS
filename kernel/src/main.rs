@@ -15,6 +15,7 @@ mod log;
 mod mm;
 mod panic;
 mod sync;
+mod time;
 
 use vekotia_bootinfo::BootInfo;
 
@@ -34,6 +35,7 @@ pub extern "sysv64" fn _start(boot_info: &'static BootInfo) -> ! {
 
     arch::init();
     mm::init(boot_info);
+    arch::start_timer();
 
     info!("boot complete");
 
@@ -41,5 +43,7 @@ pub extern "sysv64" fn _start(boot_info: &'static BootInfo) -> ! {
     ktest::run_all();
 
     #[cfg(not(feature = "ktest"))]
-    arch::halt_forever()
+    loop {
+        arch::wait_for_interrupt();
+    }
 }

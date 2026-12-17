@@ -1,8 +1,12 @@
 //! x86_64 support.
 
+pub mod apic;
 pub mod gdt;
 pub mod interrupts;
+pub mod msr;
 pub mod paging;
+pub mod pic;
+pub mod pit;
 pub mod port;
 pub mod qemu;
 pub mod serial;
@@ -19,6 +23,23 @@ pub fn init() {
     crate::debug!("gdt, tss and idt loaded");
 }
 
+/// Starts the timer interrupt and enables interrupts. Requires the kernel
+/// heap and memory management to be initialised.
+pub fn start_timer() {
+    apic::init();
+    interrupts::enable();
+}
+
+/// Frequency of the timer interrupt.
+pub const TIMER_HZ: u64 = apic::TIMER_HZ;
+
+/// Waits for the next interrupt.
+pub fn wait_for_interrupt() {
+    // SAFETY: `sti; hlt` atomically enables interrupts and halts, so an
+    // interrupt arriving in between cannot be missed.
+    unsafe { core::arch::asm!("sti", "hlt", options(nomem, nostack)) };
+}
+
 /// Stops the current CPU forever, with interrupts disabled.
 pub fn halt_forever() -> ! {
     loop {
@@ -28,9 +49,10 @@ pub fn halt_forever() -> ! {
     }
 }
 
-/// Runs `f` with exclusive access to the early debug console.
+/// Runs `f` with exclusive access to the early debug console. Interrupts
+/// are disabled meanwhile, so that handlers may log too.
 pub fn with_debug_console(f: impl FnOnce(&mut dyn core::fmt::Write)) {
-    f(&mut *serial::COM1.lock());
+    interrupts::without_interrupts(|| f(&mut *serial::COM1.lock()));
 }
 
 /// Makes the debug console usable from the panic handler even if the

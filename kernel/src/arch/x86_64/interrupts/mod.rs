@@ -139,6 +139,45 @@ extern "sysv64" fn interrupt_dispatch(frame: &mut InterruptFrame) {
     }
 }
 
+/// Enables maskable interrupts on the current CPU.
+pub fn enable() {
+    // SAFETY: the IDT is installed before interrupts are enabled.
+    unsafe { core::arch::asm!("sti", options(nomem, nostack)) };
+}
+
+/// Disables maskable interrupts on the current CPU.
+pub fn disable() {
+    // SAFETY: masking interrupts has no memory-safety implications.
+    unsafe { core::arch::asm!("cli", options(nomem, nostack)) };
+}
+
+/// Returns `true` if maskable interrupts are enabled on the current CPU.
+pub fn are_enabled() -> bool {
+    let rflags: u64;
+    // SAFETY: reading RFLAGS has no side effects.
+    unsafe {
+        core::arch::asm!("pushfq", "pop {}", out(reg) rflags, options(nomem, preserves_flags))
+    };
+    rflags & (1 << 9) != 0
+}
+
+/// Runs `f` with interrupts disabled, restoring the previous state after.
+///
+/// Locks that interrupt handlers may also take must only be held inside
+/// such a section, otherwise a handler could spin forever on a lock held by
+/// the code it interrupted.
+pub fn without_interrupts<R>(f: impl FnOnce() -> R) -> R {
+    let were_enabled = are_enabled();
+    if were_enabled {
+        disable();
+    }
+    let result = f();
+    if were_enabled {
+        enable();
+    }
+    result
+}
+
 crate::ktest!(
     fn entry_stubs_fit_their_slots() {
         unsafe extern "C" {
