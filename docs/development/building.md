@@ -21,9 +21,9 @@ Tout passe par `cargo xtask` (voir [ADR 0004](../adr/0004-xtask.md)) :
 
 | Commande | Effet |
 |----------|-------|
-| `cargo xtask build` | Compile bootloader et kernel, assemble l'ESP dans `build/esp/` |
+| `cargo xtask build` | Compile bootloader, kernel et programmes utilisateur, assemble l'ESP dans `build/esp/` |
 | `cargo xtask run` | `build` puis démarre QEMU (fenêtre + série sur le terminal) |
-| `cargo xtask test` | Tests unitaires hôte des bibliothèques, puis tests du kernel dans QEMU |
+| `cargo xtask test` | Tests unitaires hôte des bibliothèques, puis tests du kernel et test système dans QEMU |
 | `cargo xtask check` | `cargo fmt --check` et `clippy -D warnings` sur chaque cible |
 
 Options :
@@ -37,17 +37,25 @@ disponible (la série est branchée sur `stdio`) ; utiliser `Ctrl+C`.
 
 ## Tests
 
-`cargo xtask test` enchaîne deux niveaux de tests :
+`cargo xtask test` enchaîne trois niveaux de tests :
 
-1. **Tests unitaires hôte** (`cargo test`) des crates `libs/*` et de
-   `xtask` : toute la logique pure (analyse ELF, carte mémoire…) y est
-   testée sans machine virtuelle.
+1. **Tests unitaires hôte** (`cargo test`) des crates `libs/*`, de
+   `vekotia-rt` et de `xtask` : toute la logique pure (analyse ELF, carte
+   mémoire, manifeste, encodage des messages…) y est testée sans machine
+   virtuelle.
 2. **Tests du kernel** : le kernel est compilé avec la feature `ktest` et
    démarré dans QEMU, sans fenêtre, avec le périphérique `isa-debug-exit`.
    Après son initialisation, il exécute chaque test déclaré avec
    `ktest!` puis termine QEMU avec le code 33 (succès) ou 35 (échec, y
    compris en cas de panique). Au-delà de 120 s, le test est considéré
-   comme bloqué.
+   comme bloqué. Les tests des processus y lancent de petits programmes
+   écrits en assembleur.
+3. **Test système** : le kernel normal démarre avec le manifeste
+   `user/services.test.conf`. Le service `selftest` vérifie l'état des
+   services puis demande l'arrêt, ce qui termine QEMU avec le code 33 en
+   cas de succès. `xtask` vérifie aussi que la sortie contient les
+   étapes clés : lancement, redémarrages, arrêt forcé, état final. Voir
+   [services](../architecture/services.md).
 
 Déclarer un test du kernel, dans n'importe quel module :
 
@@ -70,8 +78,15 @@ pas le kernel normal.
 ```
 build/esp/
 ├── EFI/BOOT/BOOTX64.EFI   bootloader
-└── vekotia/kernel.elf     kernel
+└── vekotia/
+    ├── kernel.elf         kernel
+    └── initrd.img         programmes utilisateur et services.conf
 ```
+
+Les programmes utilisateur (`user/*`) visent la même cible que le kernel,
+`x86_64-unknown-none`, mais avec d'autres options de compilation :
+modèle de code par défaut et script d'édition de liens `user/user.ld`.
+`xtask` les compile donc dans un répertoire séparé, `target/user/`.
 
 ## Déboguer
 

@@ -17,7 +17,7 @@ implémentée **et** couverte par un test reproductible.
 
 - [x] Bootloader UEFI propriétaire minimal
 - [x] Chargement du kernel ELF depuis l'ESP
-- [x] Transmission des informations de démarrage (`BootInfo` v1)
+- [x] Transmission des informations de démarrage (`BootInfo` v1, v2 avec initrd)
 - [x] Sortie série du kernel
 - [x] Démarrage fiable et testé automatiquement dans QEMU
 
@@ -39,10 +39,36 @@ valide le `BootInfo` et signale son succès via `isa-debug-exit`.
 threads préemptés, qui dorment, se synchronisent et échangent des messages
 par canaux ; le coût d'un aller-retour IPC est mesuré et journalisé.
 
-**Limites connues :** un seul processeur ; threads du kernel uniquement
-(pas encore d'espace utilisateur ni d'appels système).
+**Limites connues :** un seul processeur.
+
+## Phase 3 — Services système
+
+- [x] Mécanisme de lancement des services : processus en espace
+  utilisateur, appels système, handles et capacités, programmes chargés
+  depuis l'initrd
+- [x] Gestionnaire de services (`init`) et manifeste `services.conf`
+- [x] Supervision (notification de fin, politique de redémarrage) et
+  arrêt contrôlé (`STOP`, puis arrêt forcé passé un délai)
+- [x] Service de console
+- [x] Premiers services en espace utilisateur (`console`, `hello`,
+  `crasher`)
+- [x] Gestion des dépendances (ordre de lancement, attente de `READY`,
+  cycles refusés)
+
+**Critère d'acceptation :** `cargo xtask test` démarre une seconde fois
+QEMU avec le système complet. Le service `selftest` attend que les
+services exemples se stabilisent. Il vérifie l'état que rapporte `init` :
+console en marche, `hello` terminé proprement, `crasher` abandonné après
+deux redémarrages sur faute de page. Il vérifie aussi des garanties
+d'isolation. Il demande ensuite l'arrêt : `init` arrête les services dans
+l'ordre inverse, tue `stubborn` qui ignore la demande, journalise l'état
+final et éteint la machine en succès.
+
+**Limites connues :** un thread par processus ; pas encore de mémoire
+partagée ni d'interruptions matérielles pour les drivers (Phase 4) ; les
+programmes viennent de l'initrd, faute de système de fichiers.
 
 ## Phases suivantes
 
-Phases 3 à 13 : voir le cahier des charges. Elles seront détaillées ici au
+Phases 4 à 13 : voir le cahier des charges. Elles seront détaillées ici au
 moment de leur démarrage.
