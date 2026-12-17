@@ -1,6 +1,7 @@
 //! x86_64 support.
 
 pub mod gdt;
+pub mod interrupts;
 pub mod port;
 #[cfg_attr(not(feature = "ktest"), allow(dead_code))]
 pub mod qemu;
@@ -14,7 +15,8 @@ pub fn early_init() {
 /// Installs the kernel's own CPU structures, replacing the firmware's.
 pub fn init() {
     gdt::init();
-    crate::debug!("gdt and tss loaded");
+    interrupts::init();
+    crate::debug!("gdt, tss and idt loaded");
 }
 
 /// Stops the current CPU forever, with interrupts disabled.
