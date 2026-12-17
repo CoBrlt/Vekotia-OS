@@ -23,6 +23,7 @@ Tout passe par `cargo xtask` (voir [ADR 0004](../adr/0004-xtask.md)) :
 |----------|-------|
 | `cargo xtask build` | Compile bootloader et kernel, assemble l'ESP dans `build/esp/` |
 | `cargo xtask run` | `build` puis démarre QEMU (fenêtre + série sur le terminal) |
+| `cargo xtask test` | Tests unitaires hôte des bibliothèques, puis tests du kernel dans QEMU |
 | `cargo xtask check` | `cargo fmt --check` et `clippy -D warnings` sur chaque cible |
 
 Options :
@@ -33,6 +34,32 @@ Options :
 
 Pour quitter QEMU en mode `--headless` : `Ctrl+A` puis `X` n'est pas
 disponible (la série est branchée sur `stdio`) ; utiliser `Ctrl+C`.
+
+## Tests
+
+`cargo xtask test` enchaîne deux niveaux de tests :
+
+1. **Tests unitaires hôte** (`cargo test`) des crates `libs/*` et de
+   `xtask` : toute la logique pure (analyse ELF, carte mémoire…) y est
+   testée sans machine virtuelle.
+2. **Tests du kernel** : le kernel est compilé avec la feature `ktest` et
+   démarré dans QEMU, sans fenêtre, avec le périphérique `isa-debug-exit`.
+   Après son initialisation, il exécute chaque test déclaré avec
+   `ktest!` puis termine QEMU avec le code 33 (succès) ou 35 (échec, y
+   compris en cas de panique). Au-delà de 120 s, le test est considéré
+   comme bloqué.
+
+Déclarer un test du kernel, dans n'importe quel module :
+
+```rust
+crate::ktest!(fn frame_allocator_returns_aligned_frames() {
+    let frame = allocate_frame().unwrap();
+    assert_eq!(frame % 4096, 0);
+});
+```
+
+Le code d'un test n'est compilé qu'avec la feature `ktest` : il n'alourdit
+pas le kernel normal.
 
 ## Image de démarrage
 

@@ -3,6 +3,7 @@
 mod build;
 mod check;
 mod qemu;
+mod test;
 
 use std::process::ExitCode;
 
@@ -12,11 +13,12 @@ Usage: cargo xtask <command> [options]
 Commands:
   build    Build the bootloader and kernel and assemble the boot image
   run      Build, then boot the image in QEMU
+  test     Run host unit tests, then the kernel tests inside QEMU
   check    Check formatting and run clippy on every target
   help     Show this message
 
 Options:
-  --release    Build with optimisations (build, run)
+  --release    Build with optimisations (build, run, test)
   --headless   Do not open a QEMU window; serial output only (run)
   --gdb        Start QEMU paused, with a GDB server on :1234 (run)
 
@@ -56,6 +58,7 @@ fn main() -> ExitCode {
     let result = match command.as_str() {
         "build" => build::build(options).map(|_| ()),
         "run" => build::build(options).and_then(|image| qemu::run(&image, options)),
+        "test" => test::test(options),
         "check" => check::check(),
         "help" | "--help" | "-h" => {
             print!("{USAGE}");

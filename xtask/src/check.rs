@@ -39,6 +39,8 @@ pub fn check() -> Result {
         "vekotia-kernel",
         "--target",
         KERNEL_TARGET,
+        "--features",
+        "ktest",
         "--",
         "-D",
         "warnings",
