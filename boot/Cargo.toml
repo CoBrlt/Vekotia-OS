@@ -1,0 +1,20 @@
+[package]
+name = "vekotia-boot"
+description = "Vekotia UEFI bootloader"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "vekotia-boot"
+test = false
+bench = false
+
+[dependencies]
+vekotia-bootinfo = { path = "../libs/bootinfo" }
+vekotia-elf = { path = "../libs/elf" }
+vekotia-uefi = { path = "../libs/uefi" }
+
+[lints]
+workspace = true

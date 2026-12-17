@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "boot",
     "libs/bootinfo",
     "libs/elf",
     "libs/uefi",
