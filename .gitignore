@@ -1,0 +1,13 @@
+# Build outputs
+/target/
+/build/
+
+# Editors / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# QEMU / debug artefacts
+*.log
+/ovmf-vars.fd
