@@ -32,6 +32,7 @@ Le détail des commandes et options est décrit dans
 | `kernel/`         | Microkernel (`kernel.elf`, higher-half)                       |
 | `libs/bootinfo/`  | Protocole de démarrage partagé bootloader ↔ kernel            |
 | `libs/elf/`       | Analyseur ELF64 minimal, `no_std`                             |
+| `libs/heap/`      | Allocateur *first-fit* à liste libre, partagé kernel/utilisateur |
 | `libs/uefi/`      | Liaisons UEFI minimales écrites pour le projet                |
 | `xtask/`          | Outil de build : compilation, image ESP, QEMU, tests          |
 | `docs/`           | Cahier des charges, architecture, ADR, guides de développement |

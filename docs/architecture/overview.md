@@ -66,7 +66,7 @@ Le kernel utilise la moitié haute de l'espace canonique 48 bits.
 | Frames physiques | `mm::frame` | Bitmap d'un bit par frame de 4 Kio, construite depuis la carte mémoire ; recherche *next-fit*, blocs contigus alignés possibles |
 | Pagination | `arch::paging` | Tables à 4 niveaux manipulées via la HHDM ; `map`, `unmap`, `translate` sur n'importe quel espace d'adressage |
 | Piles | `mm::stack` | 32 Kio projetées par thread, précédées d'une page de garde : un débordement provoque une faute au lieu d'une corruption |
-| Tas | `mm::heap` | Liste libre triée par adresse, *first-fit* avec fusion des voisins ; croissance par projection de nouvelles frames. Alimente la crate `alloc` |
+| Tas | `mm::heap`, `libs/heap` | Liste libre triée par adresse, *first-fit* avec fusion des voisins ; croissance par projection de nouvelles frames. Alimente la crate `alloc` |
 
 ## Threads et ordonnancement
 

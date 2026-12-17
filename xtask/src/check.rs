@@ -15,6 +15,8 @@ pub fn check() -> Result {
         "--package",
         "vekotia-elf",
         "--package",
+        "vekotia-heap",
+        "--package",
         "vekotia-uefi",
         "--package",
         "xtask",

@@ -10,7 +10,13 @@ use crate::build::{build_image, cargo, run_command};
 use crate::{Options, Result, qemu};
 
 /// Libraries whose unit tests run on the host.
-const HOST_PACKAGES: &[&str] = &["vekotia-bootinfo", "vekotia-elf", "vekotia-uefi", "xtask"];
+const HOST_PACKAGES: &[&str] = &[
+    "vekotia-bootinfo",
+    "vekotia-elf",
+    "vekotia-heap",
+    "vekotia-uefi",
+    "xtask",
+];
 
 /// QEMU exit status written by the kernel on success (`(0x10 << 1) | 1`).
 const QEMU_SUCCESS: i32 = 33;
