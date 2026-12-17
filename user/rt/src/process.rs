@@ -16,23 +16,31 @@ pub fn exit(code: u64) -> ! {
 
 /// A child process.
 #[derive(Debug)]
-pub struct Process(Handle);
+pub struct Process {
+    handle: Handle,
+    id: u64,
+}
 
 impl Process {
     /// The handle.
     pub const fn handle(&self) -> Handle {
-        self.0
+        self.handle
+    }
+
+    /// The process identifier, as found in exit notifications.
+    pub const fn id(&self) -> u64 {
+        self.id
     }
 
     /// Terminates the process.
     pub fn kill(&self) -> Result<()> {
-        syscall::call(Syscall::ProcessKill, [u64::from(self.0), 0, 0, 0, 0]).map(drop)
+        syscall::call(Syscall::ProcessKill, [u64::from(self.handle), 0, 0, 0, 0]).map(drop)
     }
 }
 
 impl Drop for Process {
     fn drop(&mut self) {
-        let _ = syscall::call(Syscall::HandleClose, [u64::from(self.0), 0, 0, 0, 0]);
+        let _ = syscall::call(Syscall::HandleClose, [u64::from(self.handle), 0, 0, 0, 0]);
     }
 }
 
@@ -57,8 +65,12 @@ pub fn spawn(
         reserved: 0,
     };
     // SAFETY: the kernel only reads `args` and the memory it points to.
-    unsafe { syscall::syscall(Syscall::ProcessSpawn, [&raw const args as u64, 0, 0, 0, 0]) }
-        .map(|handle| Process(handle as Handle))
+    unsafe { syscall::syscall(Syscall::ProcessSpawn, [&raw const args as u64, 0, 0, 0, 0]) }.map(
+        |value| Process {
+            handle: value as Handle,
+            id: value >> 32,
+        },
+    )
 }
 
 /// Reads file `name` of the initrd.

@@ -10,6 +10,7 @@ members = [
     "libs/initrd",
     "libs/manifest",
     "libs/uefi",
+    "user/console",
     "user/init",
     "user/rt",
     "xtask",

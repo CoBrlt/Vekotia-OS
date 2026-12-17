@@ -195,7 +195,7 @@ fn process_spawn(args_ptr: u64) -> SyscallResult {
     let image = initrd.find(module).ok_or(Error::NotFound)?;
     let child = process::spawn(name, image.data, objects, notify)?;
     match parent.handles.lock().insert(Object::Process(child.clone())) {
-        Ok(handle) => Ok(u64::from(handle)),
+        Ok(handle) => Ok(u64::from(handle) | child.id().0 << 32),
         Err(error) => {
             child.kill();
             Err(error)

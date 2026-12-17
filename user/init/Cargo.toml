@@ -13,6 +13,7 @@ test = false
 bench = false
 
 [dependencies]
+vekotia-manifest = { path = "../../libs/manifest" }
 vekotia-rt = { path = "../rt" }
 
 [lints]

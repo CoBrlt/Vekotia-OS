@@ -35,8 +35,9 @@ pub enum Syscall {
     HandleDup = 8,
     /// `handle_close(handle)`: removes a handle from the table.
     HandleClose = 9,
-    /// `process_spawn(args_ptr)` → process handle: starts a program from
-    /// the initrd, described by a [`SpawnArgs`].
+    /// `process_spawn(args_ptr)` → `handle | process_id << 32`: starts a
+    /// program from the initrd, described by a [`SpawnArgs`], and returns
+    /// a handle to the new process and its identifier.
     ProcessSpawn = 10,
     /// `process_kill(handle)`: terminates a process.
     ProcessKill = 11,

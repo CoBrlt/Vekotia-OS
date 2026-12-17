@@ -20,6 +20,13 @@ name = "vekotia-bootinfo"
 version = "0.1.0"
 
 [[package]]
+name = "vekotia-console"
+version = "0.1.0"
+dependencies = [
+ "vekotia-rt",
+]
+
+[[package]]
 name = "vekotia-elf"
 version = "0.1.0"
 
@@ -31,6 +38,7 @@ version = "0.1.0"
 name = "vekotia-init"
 version = "0.1.0"
 dependencies = [
+ "vekotia-manifest",
  "vekotia-rt",
 ]
 

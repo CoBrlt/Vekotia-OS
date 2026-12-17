@@ -7,7 +7,9 @@
 //! - a panic handler, which logs the message and exits with code
 //!   [`PANIC_EXIT_CODE`];
 //! - safe wrappers of the system calls: [`ipc`], [`process`], [`io`],
-//!   [`time`] and the [`log!`] macro.
+//!   [`time`] and the [`log!`] macro;
+//! - the protocols of the system services: [`service`] for the service
+//!   manager, [`console`] for the console.
 //!
 //! ```ignore
 //! #![no_std]
@@ -20,15 +22,20 @@
 //! }
 //! ```
 
-#![no_std]
+// Unit tests of the encoding helpers run on the host, with `std`.
+#![cfg_attr(not(test), no_std)]
 
 extern crate alloc;
 
+pub mod console;
+#[cfg(not(test))]
 mod heap;
 pub mod io;
 pub mod ipc;
 pub mod log;
 pub mod process;
+pub mod service;
+#[cfg(not(test))]
 mod start;
 pub mod syscall;
 pub mod time;

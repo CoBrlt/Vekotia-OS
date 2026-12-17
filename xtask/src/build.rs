@@ -13,7 +13,8 @@ pub const KERNEL_TARGET: &str = "x86_64-unknown-none";
 
 /// User programs packed into the initrd: package and binary name. The
 /// binary name is also the module name in the initrd.
-pub const USER_PROGRAMS: &[(&str, &str)] = &[("vekotia-init", "init")];
+pub const USER_PROGRAMS: &[(&str, &str)] =
+    &[("vekotia-init", "init"), ("vekotia-console", "console")];
 
 /// Returns the workspace root.
 pub fn root() -> PathBuf {
@@ -128,7 +129,8 @@ pub fn build_image(name: &str, options: Options, kernel_features: &[&str]) -> Re
     }
     copy(&boot, &esp.join("EFI/BOOT/BOOTX64.EFI"))?;
     copy(&kernel, &esp.join("vekotia/kernel.elf"))?;
-    let modules = build_user_programs(options.release)?;
+    let mut modules = build_user_programs(options.release)?;
+    modules.push(("services.conf", root().join("user/services.conf")));
     write_initrd(&esp.join("vekotia/initrd.img"), &modules)?;
     Ok(esp)
 }

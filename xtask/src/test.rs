@@ -17,6 +17,7 @@ pub const HOST_PACKAGES: &[&str] = &[
     "vekotia-heap",
     "vekotia-initrd",
     "vekotia-manifest",
+    "vekotia-rt",
     "vekotia-uefi",
     "xtask",
 ];
