@@ -1,10 +1,16 @@
 //! Memory management.
 //!
 //! - [`addr`]: physical and virtual address types;
-//! - [`frame`]: allocator of physical 4 KiB frames.
+//! - [`frame`]: allocator of physical 4 KiB frames;
+//! - [`heap`]: kernel heap backing the `alloc` crate;
+//! - [`layout`]: kernel-private virtual memory regions.
+//!
+//! Page tables are architecture-specific and live in `arch::paging`.
 
 pub mod addr;
 pub mod frame;
+pub mod heap;
+pub mod layout;
 
 pub use addr::{PhysAddr, VirtAddr};
 
@@ -23,4 +29,6 @@ pub fn init(boot_info: &BootInfo) {
     // accessed through higher-half addresses.
     unsafe { crate::arch::paging::AddressSpace::current().clear_user_half() };
     crate::debug!("identity map removed");
+
+    heap::init();
 }
