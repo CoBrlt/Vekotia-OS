@@ -6,6 +6,7 @@ members = [
     "libs/bootinfo",
     "libs/elf",
     "libs/heap",
+    "libs/initrd",
     "libs/uefi",
     "xtask",
 ]

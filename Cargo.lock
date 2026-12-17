@@ -24,6 +24,10 @@ name = "vekotia-heap"
 version = "0.1.0"
 
 [[package]]
+name = "vekotia-initrd"
+version = "0.1.0"
+
+[[package]]
 name = "vekotia-kernel"
 version = "0.1.0"
 dependencies = [
