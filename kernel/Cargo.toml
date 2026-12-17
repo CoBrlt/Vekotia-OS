@@ -1,0 +1,23 @@
+[package]
+name = "vekotia-kernel"
+description = "Vekotia microkernel"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "vekotia-kernel"
+test = false
+bench = false
+
+[features]
+# Build the in-kernel test harness: after booting, run every `ktest!` test
+# and report the result to QEMU (see `cargo xtask test`).
+ktest = []
+
+[dependencies]
+vekotia-bootinfo = { path = "../libs/bootinfo" }
+
+[lints]
+workspace = true

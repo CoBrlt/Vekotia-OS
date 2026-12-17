@@ -1,0 +1,10 @@
+[package]
+name = "vekotia-bootinfo"
+description = "Boot protocol shared between the Vekotia bootloader and kernel"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
