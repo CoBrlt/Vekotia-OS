@@ -2,31 +2,19 @@
 
 use crate::Result;
 use crate::build::{BOOT_TARGET, KERNEL_TARGET, cargo, run_command};
+use crate::test::HOST_PACKAGES;
 
 /// `cargo xtask check`.
 pub fn check() -> Result {
     run_command(cargo().args(["fmt", "--all", "--check"]))?;
 
     // Host crates: the libraries (with their tests) and xtask.
-    run_command(cargo().args([
-        "clippy",
-        "--package",
-        "vekotia-bootinfo",
-        "--package",
-        "vekotia-elf",
-        "--package",
-        "vekotia-heap",
-        "--package",
-        "vekotia-initrd",
-        "--package",
-        "vekotia-uefi",
-        "--package",
-        "xtask",
-        "--all-targets",
-        "--",
-        "-D",
-        "warnings",
-    ]))?;
+    let mut command = cargo();
+    command.arg("clippy");
+    for package in HOST_PACKAGES {
+        command.args(["--package", package]);
+    }
+    run_command(command.args(["--all-targets", "--", "-D", "warnings"]))?;
     run_command(cargo().args([
         "clippy",
         "--package",

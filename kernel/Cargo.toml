@@ -17,6 +17,7 @@ bench = false
 ktest = []
 
 [dependencies]
+vekotia-abi = { path = "../libs/abi" }
 vekotia-bootinfo = { path = "../libs/bootinfo" }
 vekotia-heap = { path = "../libs/heap" }
 vekotia-initrd = { path = "../libs/initrd" }

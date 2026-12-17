@@ -10,10 +10,12 @@ use crate::build::{build_image, cargo, run_command};
 use crate::{Options, Result, qemu};
 
 /// Libraries whose unit tests run on the host.
-const HOST_PACKAGES: &[&str] = &[
+pub const HOST_PACKAGES: &[&str] = &[
+    "vekotia-abi",
     "vekotia-bootinfo",
     "vekotia-elf",
     "vekotia-heap",
+    "vekotia-initrd",
     "vekotia-uefi",
     "xtask",
 ];

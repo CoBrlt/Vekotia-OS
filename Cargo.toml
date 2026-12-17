@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "boot",
     "kernel",
+    "libs/abi",
     "libs/bootinfo",
     "libs/elf",
     "libs/heap",

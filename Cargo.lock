@@ -3,6 +3,10 @@
 version = 4
 
 [[package]]
+name = "vekotia-abi"
+version = "0.1.0"
+
+[[package]]
 name = "vekotia-boot"
 version = "0.1.0"
 dependencies = [
@@ -31,6 +35,7 @@ version = "0.1.0"
 name = "vekotia-kernel"
 version = "0.1.0"
 dependencies = [
+ "vekotia-abi",
  "vekotia-bootinfo",
  "vekotia-heap",
  "vekotia-initrd",

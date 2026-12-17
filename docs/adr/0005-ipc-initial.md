@@ -27,7 +27,9 @@ consommateur unique**, transportant des **messages de taille fixe** :
 
 - `Message` = une étiquette (`label`) + 6 mots de 64 bits, soit 7 mots :
   assez pour une requête ou une réponse courante, et transférables
-  intégralement par registres lors des futurs appels système ;
+  intégralement par registres lors des futurs appels système (révisé en
+  phase 3 : l'un des 6 mots devient le `badge` posé par le kernel, voir
+  [ADR 0007](0007-capacites.md)) ;
 - capacité fixée à la création : un émetteur bloque quand le canal est
   plein, ce qui applique une contre-pression naturelle et borne la mémoire
   consommée par un client trop bavard ;
