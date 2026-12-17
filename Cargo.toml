@@ -9,6 +9,8 @@ members = [
     "libs/heap",
     "libs/initrd",
     "libs/uefi",
+    "user/init",
+    "user/rt",
     "xtask",
 ]
 default-members = ["xtask"]

@@ -1,7 +1,7 @@
 //! Static checks: formatting and lints.
 
 use crate::Result;
-use crate::build::{BOOT_TARGET, KERNEL_TARGET, cargo, run_command};
+use crate::build::{BOOT_TARGET, KERNEL_TARGET, USER_PROGRAMS, cargo, run_command};
 use crate::test::HOST_PACKAGES;
 
 /// `cargo xtask check`.
@@ -55,5 +55,12 @@ pub fn check() -> Result {
         "-A",
         "unused_imports",
     ]))?;
+
+    let mut command = cargo();
+    command.args(["clippy", "--target", KERNEL_TARGET]);
+    for (package, _) in USER_PROGRAMS {
+        command.args(["--package", package]);
+    }
+    run_command(command.args(["--package", "vekotia-rt", "--", "-D", "warnings"]))?;
     Ok(())
 }

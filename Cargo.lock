@@ -28,6 +28,13 @@ name = "vekotia-heap"
 version = "0.1.0"
 
 [[package]]
+name = "vekotia-init"
+version = "0.1.0"
+dependencies = [
+ "vekotia-rt",
+]
+
+[[package]]
 name = "vekotia-initrd"
 version = "0.1.0"
 
@@ -40,6 +47,14 @@ dependencies = [
  "vekotia-elf",
  "vekotia-heap",
  "vekotia-initrd",
+]
+
+[[package]]
+name = "vekotia-rt"
+version = "0.1.0"
+dependencies = [
+ "vekotia-abi",
+ "vekotia-heap",
 ]
 
 [[package]]
