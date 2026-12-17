@@ -12,7 +12,7 @@
 pub mod layout;
 mod memory;
 
-pub use memory::{MemoryRegion, MemoryRegionKind};
+pub use memory::{MemoryRegion, MemoryRegionKind, normalize};
 
 /// Magic value stored in [`BootInfo::magic`] (`"VEKOBOOT"` in little endian).
 pub const BOOTINFO_MAGIC: u64 = u64::from_le_bytes(*b"VEKOBOOT");
