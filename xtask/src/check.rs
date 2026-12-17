@@ -35,7 +35,8 @@ pub fn check() -> Result {
     ]))?;
     // The kernel is linted with the test harness, which exercises its whole
     // API, and without it. Some kernel services are only used by tests until
-    // the code that needs them lands, so dead code is allowed in the latter.
+    // the code that needs them lands, so dead code and unused re-exports are
+    // allowed in the latter.
     run_command(cargo().args([
         "clippy",
         "--package",
@@ -59,6 +60,8 @@ pub fn check() -> Result {
         "warnings",
         "-A",
         "dead_code",
+        "-A",
+        "unused_imports",
     ]))?;
     Ok(())
 }
