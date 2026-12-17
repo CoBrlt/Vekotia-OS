@@ -26,12 +26,12 @@ valide le `BootInfo` et signale son succès via `isa-debug-exit`.
 
 ## Phase 2 — Fondations du microkernel
 
-- [ ] Initialisation CPU x86_64 (GDT, TSS)
-- [ ] Exceptions et interruptions (IDT)
-- [ ] Allocateur de mémoire physique
-- [ ] Gestion de la mémoire virtuelle et espaces d'adressage
-- [ ] Tas du kernel
-- [ ] Timer et interruptions matérielles (APIC)
+- [x] Initialisation CPU x86_64 (GDT, TSS)
+- [x] Exceptions et interruptions (IDT)
+- [x] Allocateur de mémoire physique
+- [x] Gestion de la mémoire virtuelle et espaces d'adressage
+- [x] Tas du kernel
+- [x] Timer et interruptions matérielles (APIC)
 - [ ] Tâches, threads et ordonnanceur initial
 - [ ] Primitives IPC
 
