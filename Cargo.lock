@@ -20,5 +20,12 @@ name = "vekotia-elf"
 version = "0.1.0"
 
 [[package]]
+name = "vekotia-kernel"
+version = "0.1.0"
+dependencies = [
+ "vekotia-bootinfo",
+]
+
+[[package]]
 name = "vekotia-uefi"
 version = "0.1.0"

@@ -1,0 +1,33 @@
+//! Vekotia microkernel.
+//!
+//! Entered from `vekotia-boot` following the boot protocol described in
+//! `docs/architecture/boot-protocol.md`.
+
+#![no_std]
+#![no_main]
+
+mod arch;
+mod boot;
+mod log;
+mod panic;
+mod sync;
+
+use vekotia_bootinfo::BootInfo;
+
+/// Kernel entry point, jumped to by the bootloader.
+///
+/// The bootloader guarantees the CPU state documented in the boot protocol:
+/// interrupts disabled, kernel stack set up and `boot_info` mapped.
+#[unsafe(no_mangle)]
+pub extern "sysv64" fn _start(boot_info: &'static BootInfo) -> ! {
+    arch::early_init();
+
+    kprintln!();
+    info!("Vekotia kernel {}", env!("CARGO_PKG_VERSION"));
+
+    let boot_info = boot::validate(boot_info);
+    boot::report(boot_info);
+
+    info!("boot complete");
+    arch::halt_forever()
+}

@@ -1,0 +1,18 @@
+[package]
+name = "vekotia-kernel"
+description = "Vekotia microkernel"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "vekotia-kernel"
+test = false
+bench = false
+
+[dependencies]
+vekotia-bootinfo = { path = "../libs/bootinfo" }
+
+[lints]
+workspace = true
