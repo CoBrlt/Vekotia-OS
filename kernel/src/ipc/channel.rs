@@ -7,7 +7,7 @@ use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use super::Message;
 use crate::sync::SpinLock;
-use crate::task::WaitQueue;
+use crate::task::{Wait, WaitError, WaitQueue};
 
 struct Shared {
     queue: SpinLock<VecDeque<Message>>,
@@ -46,10 +46,16 @@ pub fn channel(capacity: usize) -> (Sender, Receiver) {
     )
 }
 
-/// The message could not be sent because the receiver is gone; it is
-/// handed back.
+/// Errors when sending. The message is handed back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SendError(pub Message);
+pub enum SendError {
+    /// The receiver is gone.
+    Disconnected(Message),
+    /// The channel is full (non-blocking send only).
+    Full(Message),
+    /// The channel stayed full until the sending thread was interrupted.
+    Interrupted(Message),
+}
 
 /// Errors when receiving.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,6 +64,10 @@ pub enum RecvError {
     Empty,
     /// No message is pending and every sender is gone.
     Disconnected,
+    /// No message arrived before the deadline.
+    TimedOut,
+    /// The receiving thread was interrupted.
+    Interrupted,
 }
 
 /// Sending half of a channel. Can be cloned to share among producers.
@@ -68,26 +78,44 @@ pub struct Sender {
 impl Sender {
     /// Queues `message`, blocking while the channel is full.
     pub fn send(&self, message: Message) -> Result<(), SendError> {
+        self.send_with(message, Wait::FOREVER)
+    }
+
+    /// Queues `message` if the channel has room, without blocking.
+    pub fn try_send(&self, message: Message) -> Result<(), SendError> {
+        self.send_with(message, Wait::timeout_ms(0))
+    }
+
+    /// Queues `message`, blocking while the channel is full as allowed by
+    /// `wait`.
+    pub fn send_with(&self, message: Message, wait: Wait) -> Result<(), SendError> {
         let shared = &self.shared;
         let mut pending = Some(message);
-        shared.not_full.wait_until(|| {
-            if !shared.receiver_alive.load(Ordering::Acquire) {
-                return true;
-            }
-            let mut queue = shared.queue.lock();
-            if queue.len() < shared.capacity {
-                queue.extend(pending.take());
-                true
-            } else {
-                false
-            }
-        });
-        match pending {
-            Some(message) => Err(SendError(message)),
-            None => {
+        let mut disconnected = false;
+        let outcome = shared.not_full.wait(
+            || {
+                if !shared.receiver_alive.load(Ordering::Acquire) {
+                    disconnected = true;
+                    return true;
+                }
+                let mut queue = shared.queue.lock();
+                if queue.len() < shared.capacity {
+                    queue.extend(pending.take());
+                    true
+                } else {
+                    false
+                }
+            },
+            wait,
+        );
+        match (pending, outcome) {
+            (None, _) => {
                 shared.not_empty.wake_one();
                 Ok(())
             }
+            (Some(message), _) if disconnected => Err(SendError::Disconnected(message)),
+            (Some(message), Err(WaitError::TimedOut)) => Err(SendError::Full(message)),
+            (Some(message), _) => Err(SendError::Interrupted(message)),
         }
     }
 }
@@ -124,27 +152,38 @@ impl Receiver {
     /// Takes the oldest message, blocking while the channel is empty.
     /// Fails once the channel is empty and every sender is gone.
     pub fn recv(&self) -> Result<Message, RecvError> {
-        let shared = &self.shared;
-        let mut received = None;
-        shared.not_empty.wait_until(|| {
-            received = shared.queue.lock().pop_front();
-            received.is_some() || shared.senders.load(Ordering::Acquire) == 0
-        });
-        let message = received.ok_or(RecvError::Disconnected)?;
-        shared.not_full.wake_one();
-        Ok(message)
+        self.recv_with(Wait::FOREVER)
     }
 
     /// Takes the oldest message without blocking.
     pub fn try_recv(&self) -> Result<Message, RecvError> {
+        self.recv_with(Wait::timeout_ms(0))
+            .map_err(|error| match error {
+                RecvError::TimedOut => RecvError::Empty,
+                other => other,
+            })
+    }
+
+    /// Takes the oldest message, blocking while the channel is empty as
+    /// allowed by `wait`.
+    pub fn recv_with(&self, wait: Wait) -> Result<Message, RecvError> {
         let shared = &self.shared;
-        match shared.queue.lock().pop_front() {
-            Some(message) => {
+        let mut received = None;
+        let outcome = shared.not_empty.wait(
+            || {
+                received = shared.queue.lock().pop_front();
+                received.is_some() || shared.senders.load(Ordering::Acquire) == 0
+            },
+            wait,
+        );
+        match (received, outcome) {
+            (Some(message), _) => {
                 shared.not_full.wake_one();
                 Ok(message)
             }
-            None if shared.senders.load(Ordering::Acquire) == 0 => Err(RecvError::Disconnected),
-            None => Err(RecvError::Empty),
+            (None, Ok(())) => Err(RecvError::Disconnected),
+            (None, Err(WaitError::TimedOut)) => Err(RecvError::TimedOut),
+            (None, Err(WaitError::Interrupted)) => Err(RecvError::Interrupted),
         }
     }
 }
@@ -169,7 +208,7 @@ mod tests {
     use core::sync::atomic::{AtomicUsize, Ordering};
 
     use crate::ipc::{Message, Receiver, RecvError, SendError, Sender, channel};
-    use crate::task;
+    use crate::task::{self, Wait};
 
     crate::ktest!(
         fn messages_arrive_in_order() {
@@ -244,7 +283,46 @@ mod tests {
             assert_eq!(rx.try_recv(), Err(RecvError::Empty));
             drop(rx);
             let message = Message::new(7);
-            assert_eq!(tx.send(message), Err(SendError(message)));
+            assert_eq!(tx.send(message), Err(SendError::Disconnected(message)));
+        }
+    );
+
+    crate::ktest!(
+        fn non_blocking_and_timed_operations() {
+            let (tx, rx) = channel(1);
+            assert_eq!(rx.recv_with(Wait::timeout_ms(20)), Err(RecvError::TimedOut));
+            tx.try_send(Message::new(1)).unwrap();
+            let second = Message::new(2);
+            assert_eq!(tx.try_send(second), Err(SendError::Full(second)));
+            assert_eq!(
+                tx.send_with(second, Wait::timeout_ms(10)),
+                Err(SendError::Full(second))
+            );
+            assert_eq!(rx.try_recv().unwrap().label, 1);
+            drop(tx);
+            assert_eq!(
+                rx.recv_with(Wait::timeout_ms(10)),
+                Err(RecvError::Disconnected)
+            );
+        }
+    );
+
+    crate::ktest!(
+        fn interrupted_receiver_stops_waiting() {
+            let (tx, rx) = channel(1);
+            let receiver = task::spawn("receiver", move || {
+                assert_eq!(
+                    rx.recv_with(Wait::INTERRUPTIBLE),
+                    Err(RecvError::Interrupted)
+                );
+            });
+            task::sleep_ms(10);
+            task::interrupt(receiver.id());
+            receiver.join();
+            assert!(matches!(
+                tx.send(Message::new(0)),
+                Err(SendError::Disconnected(_))
+            ));
         }
     );
 

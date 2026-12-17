@@ -48,6 +48,8 @@ pub struct Thread {
     pub state: ThreadState,
     /// Stack pointer saved while the thread is not running.
     pub saved_rsp: u64,
+    /// Set by [`interrupt`](super::interrupt): interruptible waits fail.
+    pub interrupted: bool,
     /// Own stack; `None` for the boot thread, which runs on the stack set
     /// up by the bootloader.
     _stack: Option<KernelStack>,
@@ -65,6 +67,7 @@ impl Thread {
             name,
             state: ThreadState::Ready,
             saved_rsp,
+            interrupted: false,
             _stack: Some(stack),
         }))
     }
@@ -76,6 +79,7 @@ impl Thread {
             name,
             state: ThreadState::Running,
             saved_rsp: 0,
+            interrupted: false,
             _stack: None,
         })
     }

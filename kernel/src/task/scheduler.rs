@@ -87,12 +87,16 @@ impl Scheduler {
         self.current.as_ref().expect("scheduler is initialised").id
     }
 
-    /// Moves a blocked thread to the ready queue. Does nothing if the
-    /// thread is not blocked.
-    pub fn wake(&mut self, id: ThreadId) {
-        if let Some(mut thread) = self.blocked.remove(&id) {
-            thread.state = ThreadState::Ready;
-            self.ready.push_back(thread);
+    /// Moves a blocked thread to the ready queue. Returns `false`, doing
+    /// nothing, if the thread is not blocked.
+    pub fn wake(&mut self, id: ThreadId) -> bool {
+        match self.blocked.remove(&id) {
+            Some(mut thread) => {
+                thread.state = ThreadState::Ready;
+                self.ready.push_back(thread);
+                true
+            }
+            None => false,
         }
     }
 
@@ -100,6 +104,35 @@ impl Scheduler {
     pub fn sleep_until(&mut self, wake_at: u64) {
         let id = self.current_id();
         self.sleeping.push((wake_at, id));
+    }
+
+    /// Forgets the pending wake-up times of thread `id`.
+    pub fn cancel_sleep(&mut self, id: ThreadId) {
+        self.sleeping.retain(|&(_, sleeper)| sleeper != id);
+    }
+
+    /// Marks thread `id` as interrupted and wakes it if it is blocked:
+    /// its current and future interruptible waits fail. Returns `false` if
+    /// the thread does not exist.
+    pub fn interrupt(&mut self, id: ThreadId) -> bool {
+        let thread = core::iter::once(self.current.as_deref_mut())
+            .flatten()
+            .chain(self.ready.iter_mut().map(|t| &mut **t))
+            .chain(self.blocked.values_mut().map(|t| &mut **t))
+            .find(|t| t.id == id);
+        match thread {
+            Some(thread) => {
+                thread.interrupted = true;
+                self.wake(id);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Returns `true` if the current thread has been interrupted.
+    pub fn current_interrupted(&self) -> bool {
+        self.current.as_ref().is_some_and(|t| t.interrupted)
     }
 
     /// Accounts for a timer tick. Returns `true` if the current thread

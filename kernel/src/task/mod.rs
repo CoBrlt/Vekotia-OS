@@ -16,7 +16,7 @@ use alloc::boxed::Box;
 use alloc::sync::Arc;
 
 pub use thread::{ThreadId, ThreadState};
-pub use wait::WaitQueue;
+pub use wait::{Wait, WaitError, WaitQueue};
 
 use crate::arch::interrupts::without_interrupts;
 use thread::Thread;
@@ -57,13 +57,28 @@ pub fn yield_now() {
 
 /// Blocks the calling thread for at least `ms` milliseconds.
 pub fn sleep_ms(ms: u64) {
-    // One extra tick: the current one is already partly elapsed.
-    let ticks = (ms * crate::arch::TIMER_HZ).div_ceil(1000).max(1);
-    let wake_at = crate::time::ticks() + ticks + 1;
-    without_interrupts(|| {
-        scheduler::lock().sleep_until(wake_at);
-        scheduler::schedule(ThreadState::Blocked);
-    });
+    let wait = Wait {
+        interruptible: false,
+        ..Wait::timeout_ms(ms.max(1))
+    };
+    let result = WaitQueue::new().wait(|| false, wait);
+    debug_assert_eq!(result, Err(WaitError::TimedOut));
+}
+
+/// Like [`sleep_ms`], but returns early with `Err` if the thread is
+/// interrupted.
+pub fn sleep_ms_interruptible(ms: u64) -> Result<(), WaitError> {
+    match WaitQueue::new().wait(|| false, Wait::timeout_ms(ms.max(1))) {
+        Err(WaitError::TimedOut) => Ok(()),
+        other => other.and(Err(WaitError::Interrupted)),
+    }
+}
+
+/// Interrupts thread `id`: its interruptible waits, current and future,
+/// fail with [`WaitError::Interrupted`]. Used to terminate processes.
+/// Returns `false` if the thread does not exist.
+pub fn interrupt(id: ThreadId) -> bool {
+    without_interrupts(|| scheduler::lock().interrupt(id))
 }
 
 /// Terminates the calling thread.
