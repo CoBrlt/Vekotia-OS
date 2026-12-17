@@ -19,6 +19,7 @@ ktest = []
 [dependencies]
 vekotia-bootinfo = { path = "../libs/bootinfo" }
 vekotia-heap = { path = "../libs/heap" }
+vekotia-initrd = { path = "../libs/initrd" }
 
 [lints]
 workspace = true

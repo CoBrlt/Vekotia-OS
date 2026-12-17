@@ -33,6 +33,7 @@ version = "0.1.0"
 dependencies = [
  "vekotia-bootinfo",
  "vekotia-heap",
+ "vekotia-initrd",
 ]
 
 [[package]]
@@ -42,3 +43,6 @@ version = "0.1.0"
 [[package]]
 name = "xtask"
 version = "0.1.0"
+dependencies = [
+ "vekotia-initrd",
+]

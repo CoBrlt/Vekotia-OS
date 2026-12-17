@@ -1,4 +1,4 @@
-# Protocole de démarrage Vekotia — version 1
+# Protocole de démarrage Vekotia — version 2
 
 Contrat binaire entre `vekotia-boot` et `vekotia-kernel`. Son
 implémentation de référence est la crate
@@ -10,7 +10,15 @@ le code fait foi et ce document doit être corrigé.
 | Chemin                    | Contenu |
 |---------------------------|---------|
 | `\EFI\BOOT\BOOTX64.EFI`   | Bootloader (chemin de repli standard UEFI) |
-| `\vekotia\kernel.elf`     | Image du kernel |
+| `\vekotia\kernel.elf`     | Image du kernel (obligatoire) |
+| `\vekotia\initrd.img`     | Archive initiale au format [`libs/initrd`](../../libs/initrd/src/lib.rs) (facultative) |
+
+## Archive initiale (initrd)
+
+Le bootloader charge `\vekotia\initrd.img` tel quel, sans l'interpréter,
+dans des pages de type `Modules`, et en transmet l'adresse HHDM et la
+taille dans `BootInfo.initrd`. Si le fichier est absent, `initrd` vaut
+`Module::NONE` (adresse et taille nulles). Le kernel valide le format.
 
 ## Image du kernel
 
@@ -60,7 +68,7 @@ Toutes les adresses sont virtuelles (HHDM), sauf les champs suffixés
 | Champ                     | Type          | Description |
 |---------------------------|---------------|-------------|
 | `magic`                   | `u64`         | `"VEKOBOOT"` en little-endian |
-| `version`                 | `u32`         | `1` |
+| `version`                 | `u32`         | `2` |
 | `size`                    | `u32`         | `size_of::<BootInfo>()` côté bootloader |
 | `memory_map`              | `MemoryMap`   | Tableau de `MemoryRegion` |
 | `physical_memory_offset`  | `u64`         | `HHDM_OFFSET` |
@@ -68,6 +76,7 @@ Toutes les adresses sont virtuelles (HHDM), sauf les champs suffixés
 | `stack`                   | `Stack`       | Bornes de la pile initiale (64 Kio) |
 | `framebuffer`             | `Framebuffer` | Framebuffer GOP, `format = None` si absent |
 | `rsdp_phys`               | `u64`         | RSDP ACPI 2.0 (ou 1.0 à défaut), 0 si absent |
+| `initrd`                  | `Module`      | Adresse HHDM et taille de l'initrd, nulles si absent |
 
 ### Carte mémoire
 
@@ -83,6 +92,7 @@ adjacentes de même type sont fusionnées.
 | `KernelStack` | Pile initiale | type OEM du bootloader |
 | `PageTables` | Tables de pages actives | type OEM du bootloader |
 | `BootInfo` | `BootInfo` et carte mémoire | type OEM du bootloader |
+| `Modules` | Initrd | type OEM du bootloader |
 | `AcpiReclaimable` | Tables ACPI | `ACPIReclaimMemory` |
 | `AcpiNvs` | À préserver | `ACPIMemoryNVS` |
 | `FirmwareRuntime` | Runtime Services, à préserver | `RuntimeServicesCode/Data` |
@@ -96,3 +106,8 @@ Toute modification de la disposition d'une structure impose d'incrémenter
 `BOOTINFO_VERSION`. Le kernel refuse de démarrer si la version ne
 correspond pas exactement. Le test `layout_is_stable` de `libs/bootinfo`
 détecte les changements involontaires.
+
+| Version | Changement |
+|---------|------------|
+| 1 | Version initiale |
+| 2 | Champ `initrd` et type de région `Modules` |

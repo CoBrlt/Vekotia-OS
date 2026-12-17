@@ -6,5 +6,8 @@ edition.workspace = true
 authors.workspace = true
 publish.workspace = true
 
+[dependencies]
+vekotia-initrd = { path = "../libs/initrd", features = ["alloc"] }
+
 [lints]
 workspace = true

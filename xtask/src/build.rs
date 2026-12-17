@@ -88,6 +88,7 @@ pub fn build_image(name: &str, options: Options, kernel_features: &[&str]) -> Re
     }
     copy(&boot, &esp.join("EFI/BOOT/BOOTX64.EFI"))?;
     copy(&kernel, &esp.join("vekotia/kernel.elf"))?;
+    write_initrd(&esp.join("vekotia/initrd.img"), &[])?;
     Ok(esp)
 }
 
@@ -104,4 +105,19 @@ fn copy(from: &Path, to: &Path) -> Result {
     fs::copy(from, to)
         .map(|_| ())
         .map_err(|e| format!("cannot copy {} to {}: {e}", from.display(), to.display()))
+}
+
+/// Packs `files` (name, path on the host) into an initrd at `to`.
+fn write_initrd(to: &Path, files: &[(&str, PathBuf)]) -> Result {
+    let mut contents = Vec::new();
+    for (name, path) in files {
+        let data = fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+        contents.push((*name, data));
+    }
+    let entries: Vec<(&str, &[u8])> = contents
+        .iter()
+        .map(|(name, data)| (*name, data.as_slice()))
+        .collect();
+    fs::write(to, vekotia_initrd::build(&entries))
+        .map_err(|e| format!("cannot write {}: {e}", to.display()))
 }

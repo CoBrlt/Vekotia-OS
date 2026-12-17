@@ -15,6 +15,10 @@ pub enum BootError {
     InvalidKernel(&'static str),
     /// A virtual page was mapped twice.
     AlreadyMapped(u64),
+    /// A required file is missing from the boot volume.
+    MissingFile(&'static str),
+    /// A file was not read completely.
+    ShortRead,
 }
 
 impl BootError {
@@ -22,7 +26,8 @@ impl BootError {
     pub fn status(&self) -> Status {
         match self {
             Self::Uefi(_, status) => *status,
-            Self::Elf(_) | Self::InvalidKernel(_) => Status::LOAD_ERROR,
+            Self::Elf(_) | Self::InvalidKernel(_) | Self::ShortRead => Status::LOAD_ERROR,
+            Self::MissingFile(_) => Status::NOT_FOUND,
             Self::AlreadyMapped(_) => Status::ABORTED,
         }
     }
@@ -41,6 +46,8 @@ impl fmt::Display for BootError {
             Self::Elf(err) => write!(f, "invalid kernel image: {err}"),
             Self::InvalidKernel(why) => write!(f, "invalid kernel image: {why}"),
             Self::AlreadyMapped(addr) => write!(f, "virtual page {addr:#x} mapped twice"),
+            Self::MissingFile(path) => write!(f, "{path} not found on the boot volume"),
+            Self::ShortRead => f.write_str("file read was incomplete"),
         }
     }
 }

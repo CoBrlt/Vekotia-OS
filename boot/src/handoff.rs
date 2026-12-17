@@ -5,7 +5,7 @@ use core::mem::size_of;
 
 use vekotia_bootinfo::layout::{PAGE_SIZE, phys_to_hhdm};
 use vekotia_bootinfo::{
-    BOOTINFO_MAGIC, BOOTINFO_VERSION, BootInfo, Framebuffer, MemoryMap, MemoryRegion, Stack,
+    BOOTINFO_MAGIC, BOOTINFO_VERSION, BootInfo, Framebuffer, MemoryMap, MemoryRegion, Module, Stack,
 };
 use vekotia_uefi::Handle;
 
@@ -30,6 +30,8 @@ pub struct Handoff {
     pub framebuffer: Framebuffer,
     /// ACPI RSDP physical address.
     pub rsdp_phys: u64,
+    /// Initial ramdisk.
+    pub initrd: Module,
     /// Direct map base.
     pub physical_memory_offset: u64,
 }
@@ -88,6 +90,7 @@ impl Handoff {
             stack: self.stack,
             framebuffer: self.framebuffer,
             rsdp_phys: self.rsdp_phys,
+            initrd: self.initrd,
         };
         // SAFETY: the page is identity-mapped, suitably aligned and owned.
         unsafe { (info_phys as *mut BootInfo).write(info) };

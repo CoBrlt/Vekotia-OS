@@ -21,7 +21,7 @@ pub const BOOTINFO_MAGIC: u64 = u64::from_le_bytes(*b"VEKOBOOT");
 ///
 /// Must be incremented whenever the layout of [`BootInfo`] or of any type it
 /// references changes.
-pub const BOOTINFO_VERSION: u32 = 1;
+pub const BOOTINFO_VERSION: u32 = 2;
 
 /// Information handed by the bootloader to the kernel entry point.
 ///
@@ -49,6 +49,8 @@ pub struct BootInfo {
     pub framebuffer: Framebuffer,
     /// Physical address of the ACPI RSDP, or 0 if not found.
     pub rsdp_phys: u64,
+    /// Initial ramdisk, empty if none was found.
+    pub initrd: Module,
 }
 
 impl BootInfo {
@@ -86,6 +88,38 @@ impl MemoryMap {
         unsafe {
             core::slice::from_raw_parts(self.regions as *const MemoryRegion, self.len as usize)
         }
+    }
+}
+
+/// A file loaded in memory by the bootloader for the kernel.
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct Module {
+    /// Virtual address of the first byte; 0 if absent.
+    pub address: u64,
+    /// Size in bytes; 0 if absent.
+    pub size: u64,
+}
+
+impl Module {
+    /// A placeholder describing an absent module.
+    pub const NONE: Self = Self {
+        address: 0,
+        size: 0,
+    };
+
+    /// Returns the contents.
+    ///
+    /// # Safety
+    ///
+    /// The module must have been loaded by the bootloader, and its memory
+    /// must stay valid and unmodified for `'a`.
+    pub unsafe fn as_slice<'a>(&self) -> &'a [u8] {
+        if self.size == 0 {
+            return &[];
+        }
+        // SAFETY: guaranteed by the caller.
+        unsafe { core::slice::from_raw_parts(self.address as *const u8, self.size as usize) }
     }
 }
 
@@ -177,7 +211,8 @@ mod tests {
         assert_eq!(size_of::<KernelImage>(), 24);
         assert_eq!(size_of::<Stack>(), 16);
         assert_eq!(size_of::<Framebuffer>(), 32);
-        assert_eq!(size_of::<BootInfo>(), 120);
+        assert_eq!(size_of::<Module>(), 16);
+        assert_eq!(size_of::<BootInfo>(), 136);
         assert_eq!(align_of::<BootInfo>(), 8);
     }
 
@@ -197,6 +232,7 @@ mod tests {
             stack: Stack { bottom: 0, top: 0 },
             framebuffer: Framebuffer::NONE,
             rsdp_phys: 0,
+            initrd: Module::NONE,
         };
         assert!(info.is_valid());
         info.version += 1;
