@@ -18,7 +18,37 @@ pub const USER_PROGRAMS: &[(&str, &str)] = &[
     ("vekotia-console", "console"),
     ("vekotia-hello", "hello"),
     ("vekotia-crasher", "crasher"),
+    ("vekotia-stubborn", "stubborn"),
+    ("vekotia-selftest", "selftest"),
 ];
+
+/// What a boot image is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Image {
+    /// The regular system.
+    System,
+    /// The kernel test harness (`ktest` feature).
+    KernelTests,
+    /// The regular kernel with the system test services.
+    SystemTests,
+}
+
+impl Image {
+    fn kernel_features(self) -> &'static [&'static str] {
+        match self {
+            Self::KernelTests => &["ktest"],
+            Self::System | Self::SystemTests => &[],
+        }
+    }
+
+    /// Service manifest packed as `services.conf`.
+    fn services(self) -> &'static str {
+        match self {
+            Self::SystemTests => "user/services.test.conf",
+            Self::System | Self::KernelTests => "user/services.conf",
+        }
+    }
+}
 
 /// Returns the workspace root.
 pub fn root() -> PathBuf {
@@ -111,7 +141,7 @@ fn build_user_programs(release: bool) -> Result<Vec<(&'static str, PathBuf)>> {
 
 /// Builds everything and assembles the EFI system partition directory in
 /// `build/<name>`. Returns the directory.
-pub fn build_image(name: &str, options: Options, kernel_features: &[&str]) -> Result<PathBuf> {
+pub fn build_image(name: &str, options: Options, image: Image) -> Result<PathBuf> {
     let boot = build_package(
         "vekotia-boot",
         BOOT_TARGET,
@@ -124,7 +154,7 @@ pub fn build_image(name: &str, options: Options, kernel_features: &[&str]) -> Re
         KERNEL_TARGET,
         "vekotia-kernel",
         options.release,
-        kernel_features,
+        image.kernel_features(),
     )?;
 
     let esp = root().join("build").join(name);
@@ -134,14 +164,14 @@ pub fn build_image(name: &str, options: Options, kernel_features: &[&str]) -> Re
     copy(&boot, &esp.join("EFI/BOOT/BOOTX64.EFI"))?;
     copy(&kernel, &esp.join("vekotia/kernel.elf"))?;
     let mut modules = build_user_programs(options.release)?;
-    modules.push(("services.conf", root().join("user/services.conf")));
+    modules.push(("services.conf", root().join(image.services())));
     write_initrd(&esp.join("vekotia/initrd.img"), &modules)?;
     Ok(esp)
 }
 
 /// `cargo xtask build`.
 pub fn build(options: Options) -> Result<PathBuf> {
-    let esp = build_image("esp", options, &[])?;
+    let esp = build_image("esp", options, Image::System)?;
     println!("boot image: {}", esp.display());
     Ok(esp)
 }

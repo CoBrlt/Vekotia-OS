@@ -13,7 +13,7 @@ Usage: cargo xtask <command> [options]
 Commands:
   build    Build the bootloader and kernel and assemble the boot image
   run      Build, then boot the image in QEMU
-  test     Run host unit tests, then the kernel tests inside QEMU
+  test     Run host unit tests, then the kernel and system tests in QEMU
   check    Check formatting and run clippy on every target
   help     Show this message
 

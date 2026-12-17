@@ -84,6 +84,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "vekotia-selftest"
+version = "0.1.0"
+dependencies = [
+ "vekotia-rt",
+]
+
+[[package]]
+name = "vekotia-stubborn"
+version = "0.1.0"
+dependencies = [
+ "vekotia-rt",
+]
+
+[[package]]
 name = "vekotia-uefi"
 version = "0.1.0"
 
