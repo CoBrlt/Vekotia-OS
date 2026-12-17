@@ -10,6 +10,7 @@
 //! a kill only marks the process and interrupts its thread, which notices
 //! on its next way back to user mode.
 
+pub mod handle;
 mod loader;
 pub mod usermem;
 
@@ -20,12 +21,14 @@ use alloc::vec::Vec;
 use core::fmt;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use vekotia_abi::{Error, ExitStatus};
+use vekotia_abi::{Error, ExitStatus, Message, label};
 
 use crate::arch::paging::AddressSpace;
+use crate::ipc::Sender;
 use crate::sync::SpinLock;
 use crate::task::{self, ThreadId, WaitQueue};
 
+pub use handle::{HandleTable, Object};
 pub use loader::{USER_STACK_TOP, map_zeroed};
 
 /// End of the heap area of a process.
@@ -58,6 +61,10 @@ pub struct Process {
     thread: SpinLock<Option<ThreadId>>,
     /// Address space and heap.
     pub memory: SpinLock<Memory>,
+    /// Capabilities.
+    pub handles: SpinLock<HandleTable>,
+    /// Channel told about the end of the process, and the badge to use.
+    notify: Option<(Sender, u64)>,
     killed: AtomicBool,
     status: SpinLock<Option<ExitStatus>>,
     exited: WaitQueue,
@@ -109,8 +116,19 @@ impl Process {
     }
 }
 
-/// Starts the ELF executable `image` as a new process called `name`.
-pub fn spawn(name: &str, image: &[u8]) -> Result<Arc<Process>, Error> {
+/// Identifier of the first process, started by the kernel.
+static INIT_ID: AtomicU64 = AtomicU64::new(0);
+
+/// Starts the ELF executable `image` as a new process called `name`,
+/// holding `handles`. When it ends, a
+/// [`PROCESS_EXITED`](label::PROCESS_EXITED) message is sent through the
+/// `notify` sender, if any, with the given badge.
+pub fn spawn(
+    name: &str,
+    image: &[u8],
+    handles: Vec<Object>,
+    notify: Option<(Sender, u64)>,
+) -> Result<Arc<Process>, Error> {
     static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
     let loaded = loader::load(image)?;
@@ -122,6 +140,8 @@ pub fn spawn(name: &str, image: &[u8]) -> Result<Arc<Process>, Error> {
             space: None,
             heap_end: loader::USER_HEAP_START,
         }),
+        handles: SpinLock::new(HandleTable::with(handles)),
+        notify,
         killed: AtomicBool::new(false),
         status: SpinLock::new(None),
         exited: WaitQueue::new(),
@@ -149,6 +169,22 @@ pub fn spawn(name: &str, image: &[u8]) -> Result<Arc<Process>, Error> {
 
     crate::debug!("process {} ({}) started", process.id, process.name);
     Ok(process)
+}
+
+/// Starts the first process, `init`, from the initrd. It receives a
+/// handle to every I/O port, which it distributes to the drivers.
+#[cfg(not(feature = "ktest"))]
+pub fn start_init() -> Result<Arc<Process>, Error> {
+    let initrd = crate::boot::initrd().ok_or(Error::NotFound)?;
+    let image = initrd.find("init").ok_or(Error::NotFound)?;
+    let init = spawn("init", image.data, alloc::vec![Object::ALL_IO_PORTS], None)?;
+    INIT_ID.store(init.id.0, Ordering::Relaxed);
+    Ok(init)
+}
+
+/// Returns `true` if `process` is the first process.
+pub fn is_init(process: &Process) -> bool {
+    process.id.0 == INIT_ID.load(Ordering::Relaxed)
 }
 
 /// Returns the process the calling thread belongs to.
@@ -180,6 +216,21 @@ pub fn exit_current(status: ExitStatus) -> ! {
         // SAFETY: the thread left the address space, and the process will
         // never run again.
         unsafe { space.destroy_user() };
+    }
+
+    // Release the capabilities: peers see closed channels.
+    let handles = core::mem::take(&mut *process.handles.lock());
+    drop(handles);
+    if let Some((sender, badge)) = &process.notify {
+        let [kind, detail] = status.to_words();
+        let mut message = Message::new(label::PROCESS_EXITED)
+            .with(0, process.id.0)
+            .with(1, kind)
+            .with(2, detail);
+        message.badge = *badge;
+        if sender.try_send(message).is_err() {
+            crate::warn!("exit notification of process {} lost", process.id);
+        }
     }
 
     match status {

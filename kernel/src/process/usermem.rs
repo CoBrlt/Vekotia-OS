@@ -54,3 +54,32 @@ pub fn read(address: u64, buffer: &mut [u8]) -> Result<(), Error> {
         done += len;
     })
 }
+
+/// Copies `data` to user memory at `address`.
+pub fn write(address: u64, data: &[u8]) -> Result<(), Error> {
+    let mut done = 0;
+    for_each_page(address, data.len(), true, |target, len| {
+        // SAFETY: `target` is valid and writable for `len` bytes (checked
+        // above) and `data` holds them.
+        unsafe { core::ptr::copy_nonoverlapping(data[done..].as_ptr(), target, len) };
+        done += len;
+    })
+}
+
+/// Reads a `T` from user memory. `T` must be valid for any bit pattern.
+pub fn read_value<T: Copy + Default>(address: u64) -> Result<T, Error> {
+    let mut value = T::default();
+    // SAFETY: `T` is plain data, so any byte content is a valid value.
+    let bytes =
+        unsafe { core::slice::from_raw_parts_mut((&raw mut value).cast::<u8>(), size_of::<T>()) };
+    read(address, bytes)?;
+    Ok(value)
+}
+
+/// Writes a `T` to user memory.
+pub fn write_value<T: Copy>(address: u64, value: &T) -> Result<(), Error> {
+    // SAFETY: reading the bytes of a `Copy` value.
+    let bytes =
+        unsafe { core::slice::from_raw_parts((&raw const *value).cast::<u8>(), size_of::<T>()) };
+    write(address, bytes)
+}

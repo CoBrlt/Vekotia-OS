@@ -48,7 +48,17 @@ pub extern "sysv64" fn _start(boot_info: &'static BootInfo) -> ! {
     ktest::run_all();
 
     #[cfg(not(feature = "ktest"))]
-    loop {
-        arch::wait_for_interrupt();
+    match process::start_init() {
+        Ok(init) => {
+            let status = init.wait();
+            error!("init ended: {}", process::DisplayStatus(status));
+            arch::shutdown(false)
+        }
+        Err(error) => {
+            error!("cannot start init: {error}");
+            loop {
+                arch::wait_for_interrupt();
+            }
+        }
     }
 }

@@ -134,7 +134,9 @@ fn tiny_elf(code: &[u8]) -> Vec<u8> {
 }
 
 fn run(code: &[u8]) -> ExitStatus {
-    spawn("test", &tiny_elf(code)).unwrap().wait()
+    spawn("test", &tiny_elf(code), Vec::new(), None)
+        .unwrap()
+        .wait()
 }
 
 crate::ktest!(
@@ -164,7 +166,7 @@ crate::ktest!(
 
 crate::ktest!(
     fn spinning_process_is_preempted_and_killed() {
-        let process = spawn("spinner", &tiny_elf(program!(user_spin))).unwrap();
+        let process = spawn("spinner", &tiny_elf(program!(user_spin)), Vec::new(), None).unwrap();
         task::sleep_ms(30);
         assert_eq!(process.status(), None, "kernel threads still run");
         assert!(list().iter().any(|p| p.id() == process.id()));
@@ -178,11 +180,14 @@ crate::ktest!(
     fn processes_release_their_memory() {
         let image = tiny_elf(program!(user_heap));
         // Warm up: the kernel heap may grow on first use.
-        spawn("warm-up", &image).unwrap().wait();
+        spawn("warm-up", &image, Vec::new(), None).unwrap().wait();
         task::sleep_ms(20);
         let before = crate::mm::frame::stats().free;
         for _ in 0..8 {
-            assert_eq!(spawn("heap", &image).unwrap().wait(), ExitStatus::Exited(7));
+            assert_eq!(
+                spawn("heap", &image, Vec::new(), None).unwrap().wait(),
+                ExitStatus::Exited(7)
+            );
         }
         task::sleep_ms(20);
         assert_eq!(crate::mm::frame::stats().free, before);
@@ -192,12 +197,235 @@ crate::ktest!(
 crate::ktest!(
     fn invalid_executables_are_rejected() {
         assert_eq!(
-            spawn("bad", b"not an elf").unwrap_err(),
+            spawn("bad", b"not an elf", Vec::new(), None).unwrap_err(),
             Error::BadExecutable
         );
         let mut elf = tiny_elf(program!(user_exit_42));
         // Move the entry point into the kernel half.
         elf[24..32].copy_from_slice(&0xffff_ffff_8000_0000u64.to_le_bytes());
-        assert_eq!(spawn("bad", &elf).unwrap_err(), Error::BadExecutable);
+        assert_eq!(
+            spawn("bad", &elf, Vec::new(), None).unwrap_err(),
+            Error::BadExecutable
+        );
+    }
+);
+
+global_asm!(
+    r#"
+    .section .rodata.user_programs, "a"
+
+    // Receives a message on handle 0, increments its first word and sends
+    // it back through handle 1.
+    .global user_echo, user_echo_end
+user_echo:
+    sub rsp, 64
+    mov eax, 7
+    xor edi, edi
+    mov rsi, rsp
+    mov rdx, -1
+    syscall
+    test rax, rax
+    jnz 1f
+    add qword ptr [rsp + 16], 1
+    mov eax, 6
+    mov edi, 1
+    mov rsi, rsp
+    syscall
+    test rax, rax
+    jnz 1f
+    xor edi, edi
+    xor eax, eax
+    syscall
+1:  ud2
+user_echo_end:
+
+    // Blocks forever receiving on handle 0.
+    .global user_wait, user_wait_end
+user_wait:
+    sub rsp, 64
+    mov eax, 7
+    xor edi, edi
+    mov rsi, rsp
+    mov rdx, -1
+    syscall
+    ud2
+user_wait_end:
+
+    // Narrows handle 0 (every port) to COM1, then uses its scratch
+    // register. Exits with the value read back.
+    .global user_ports, user_ports_end
+user_ports:
+    mov eax, 14
+    xor edi, edi
+    mov esi, 0x3f8
+    mov edx, 8
+    syscall
+    test rax, rax
+    jnz 1f
+    mov r12, rdx
+    mov eax, 13
+    mov rdi, r12
+    mov esi, 0x3ff
+    mov edx, 1
+    mov r10d, 0x5a
+    syscall
+    test rax, rax
+    jnz 1f
+    mov eax, 12
+    mov rdi, r12
+    mov esi, 0x3ff
+    mov edx, 1
+    syscall
+    test rax, rax
+    jnz 1f
+    mov rbx, rdx
+    // Ports outside the grant are refused.
+    mov eax, 12
+    mov rdi, r12
+    mov esi, 0x60
+    mov edx, 1
+    syscall
+    cmp rax, 6
+    jne 1f
+    mov rdi, rbx
+    xor eax, eax
+    syscall
+1:  ud2
+user_ports_end:
+
+    // Badges a copy of sender handle 0 with 77, sends through it, closes
+    // it, then exits with the error of a send through the closed handle.
+    .global user_dup, user_dup_end
+user_dup:
+    mov eax, 8
+    xor edi, edi
+    mov esi, 77
+    syscall
+    test rax, rax
+    jnz 1f
+    mov rbx, rdx
+    sub rsp, 64
+    mov qword ptr [rsp], 3
+    mov qword ptr [rsp + 8], 12345
+    mov eax, 6
+    mov rdi, rbx
+    mov rsi, rsp
+    syscall
+    test rax, rax
+    jnz 1f
+    mov eax, 9
+    mov rdi, rbx
+    syscall
+    test rax, rax
+    jnz 1f
+    mov eax, 6
+    mov rdi, rbx
+    mov rsi, rsp
+    syscall
+    mov rdi, rax
+    xor eax, eax
+    syscall
+1:  ud2
+user_dup_end:
+"#
+);
+
+fn spawn_with(code: &[u8], handles: Vec<Object>) -> Arc<Process> {
+    spawn("test", &tiny_elf(code), handles, None).unwrap()
+}
+
+crate::ktest!(
+    fn processes_exchange_messages_through_handles() {
+        let (request_tx, request_rx) = crate::ipc::channel(1);
+        let (reply_tx, reply_rx) = crate::ipc::channel(1);
+        let process = spawn_with(
+            program!(user_echo),
+            alloc::vec![
+                Object::Receiver(Arc::new(request_rx)),
+                Object::Sender {
+                    sender: reply_tx,
+                    badge: 5,
+                },
+            ],
+        );
+        assert_eq!(process.handles.lock().len(), 2);
+        request_tx.send(Message::new(9).with(0, 41)).unwrap();
+        let reply = reply_rx.recv().unwrap();
+        assert_eq!((reply.label, reply.words[0]), (9, 42));
+        assert_eq!(reply.badge, 5, "the kernel stamps the handle's badge");
+        assert_eq!(process.wait(), ExitStatus::Exited(0));
+        assert_eq!(process.handles.lock().len(), 0, "handles are released");
+        assert!(reply_rx.recv().is_err(), "the reply channel is closed");
+    }
+);
+
+crate::ktest!(
+    fn exit_is_notified_with_the_badge() {
+        let (tx, rx) = crate::ipc::channel(1);
+        let process = spawn(
+            "notified",
+            &tiny_elf(program!(user_exit_42)),
+            Vec::new(),
+            Some((tx, 9)),
+        )
+        .unwrap();
+        let message = rx.recv().unwrap();
+        assert_eq!(message.label, vekotia_abi::label::PROCESS_EXITED);
+        assert_eq!(message.badge, 9);
+        assert_eq!(message.words[0], process.id().0);
+        assert_eq!(
+            ExitStatus::from_words([message.words[1], message.words[2]]),
+            Some(ExitStatus::Exited(42))
+        );
+    }
+);
+
+crate::ktest!(
+    fn blocked_process_can_be_killed() {
+        let (tx, rx) = crate::ipc::channel(1);
+        let process = spawn_with(
+            program!(user_wait),
+            alloc::vec![Object::Receiver(Arc::new(rx))],
+        );
+        task::sleep_ms(20);
+        assert_eq!(process.status(), None);
+        process.kill();
+        assert_eq!(process.wait(), ExitStatus::Killed);
+        assert!(matches!(
+            tx.send(Message::new(0)),
+            Err(crate::ipc::SendError::Disconnected(_))
+        ));
+    }
+);
+
+crate::ktest!(
+    fn io_port_capabilities_are_enforced() {
+        let process = spawn_with(program!(user_ports), alloc::vec![Object::ALL_IO_PORTS]);
+        assert_eq!(process.wait(), ExitStatus::Exited(0x5a));
+        // Without a capability, the grant fails: the program faults.
+        assert_eq!(
+            spawn_with(program!(user_ports), Vec::new()).wait(),
+            ExitStatus::Faulted(6)
+        );
+    }
+);
+
+crate::ktest!(
+    fn badged_duplicates_and_closed_handles() {
+        let (tx, rx) = crate::ipc::channel(1);
+        let process = spawn_with(
+            program!(user_dup),
+            alloc::vec![Object::Sender {
+                sender: tx,
+                badge: 0
+            }],
+        );
+        let message = rx.recv().unwrap();
+        assert_eq!(
+            (message.label, message.badge),
+            (3, 77),
+            "the badge is not forgeable"
+        );
+        assert_eq!(process.wait(), ExitStatus::Exited(Error::BadHandle as u64));
     }
 );

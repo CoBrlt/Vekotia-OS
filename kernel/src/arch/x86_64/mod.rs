@@ -51,6 +51,17 @@ pub fn wait_for_interrupt() {
     unsafe { core::arch::asm!("sti", "hlt", options(nomem, nostack)) };
 }
 
+/// Stops the machine. Under QEMU with the `isa-debug-exit` device, QEMU
+/// exits with a status reflecting `success`; otherwise the CPU halts.
+pub fn shutdown(success: bool) -> ! {
+    let code = if success {
+        qemu::ExitCode::Success
+    } else {
+        qemu::ExitCode::Failure
+    };
+    qemu::exit(code)
+}
+
 /// Stops the current CPU forever, with interrupts disabled.
 pub fn halt_forever() -> ! {
     loop {
