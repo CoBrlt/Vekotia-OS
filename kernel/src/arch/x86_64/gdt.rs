@@ -22,10 +22,8 @@ pub const KERNEL_CODE: u16 = 0x08;
 /// Kernel data segment selector.
 pub const KERNEL_DATA: u16 = 0x10;
 /// User data segment selector (RPL 3).
-#[expect(dead_code, reason = "used once user mode is implemented")]
 pub const USER_DATA: u16 = 0x18 | 3;
 /// User code segment selector (RPL 3).
-#[expect(dead_code, reason = "used once user mode is implemented")]
 pub const USER_CODE: u16 = 0x20 | 3;
 /// TSS selector.
 pub const TSS: u16 = 0x28;
@@ -166,6 +164,12 @@ pub fn init() {
             tmp = out(reg) _,
         );
     }
+}
+
+/// Sets the stack the CPU switches to when an interrupt arrives in user
+/// mode (`rsp0` of the TSS).
+pub fn set_interrupt_stack(top: u64) {
+    TSS_INSTANCE.lock().rsp[0] = top;
 }
 
 fn stack_top(stack: *const Stack) -> u64 {

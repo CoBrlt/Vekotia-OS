@@ -15,7 +15,9 @@ mod ktest;
 mod log;
 mod mm;
 mod panic;
+mod process;
 mod sync;
+mod syscall;
 mod task;
 mod time;
 

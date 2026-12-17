@@ -19,6 +19,7 @@ pub use thread::{ThreadId, ThreadState};
 pub use wait::{Wait, WaitError, WaitQueue};
 
 use crate::arch::interrupts::without_interrupts;
+use crate::mm::PhysAddr;
 use thread::Thread;
 
 /// Length of a time slice, in timer ticks.
@@ -36,6 +37,22 @@ pub fn init() {
 ///
 /// Panics if no stack can be allocated.
 pub fn spawn(name: &'static str, f: impl FnOnce() + Send + 'static) -> JoinHandle {
+    spawn_in(name, None, f)
+}
+
+/// Spawns a thread running `f` in the address space whose root table is
+/// `root` (`None`: the kernel's). The address space must outlive the
+/// thread, or the thread must leave it first with
+/// [`leave_address_space`].
+///
+/// # Panics
+///
+/// Panics if no stack can be allocated.
+pub fn spawn_in(
+    name: &'static str,
+    root: Option<PhysAddr>,
+    f: impl FnOnce() + Send + 'static,
+) -> JoinHandle {
     let completion = Arc::new(Completion::default());
     let done = completion.clone();
     let body: Box<dyn FnOnce() + Send> = Box::new(move || {
@@ -44,7 +61,8 @@ pub fn spawn(name: &'static str, f: impl FnOnce() + Send + 'static) -> JoinHandl
             .store(true, core::sync::atomic::Ordering::Release);
         done.waiters.wake_all();
     });
-    let thread = Thread::new(name, body).expect("cannot allocate a kernel stack");
+    let mut thread = Thread::new(name, body).expect("cannot allocate a kernel stack");
+    thread.root = root;
     let id = thread.id;
     without_interrupts(|| scheduler::lock().enqueue(thread));
     JoinHandle { id, completion }
@@ -85,6 +103,11 @@ pub fn interrupt(id: ThreadId) -> bool {
 pub fn exit() -> ! {
     without_interrupts(|| scheduler::schedule(ThreadState::Dead));
     unreachable!("a dead thread was scheduled again");
+}
+
+/// Moves the calling thread to the kernel address space.
+pub fn leave_address_space() {
+    without_interrupts(|| scheduler::lock().leave_address_space());
 }
 
 /// Identifier of the calling thread.

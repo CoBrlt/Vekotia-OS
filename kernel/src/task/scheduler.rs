@@ -8,6 +8,8 @@ use core::sync::atomic::{AtomicBool, Ordering};
 use super::thread::{Thread, ThreadId, ThreadState};
 use super::{Stats, TIME_SLICE_TICKS};
 use crate::arch;
+use crate::arch::paging::AddressSpace;
+use crate::mm::PhysAddr;
 use crate::sync::{SpinLock, SpinLockGuard};
 
 /// Scheduler state.
@@ -25,6 +27,8 @@ pub struct Scheduler {
     zombie: Option<Box<Thread>>,
     slice_end: u64,
     switches: u64,
+    /// Address space currently loaded in CR3.
+    active_root: Option<PhysAddr>,
 }
 
 static SCHEDULER: SpinLock<Scheduler> = SpinLock::new(Scheduler {
@@ -37,6 +41,7 @@ static SCHEDULER: SpinLock<Scheduler> = SpinLock::new(Scheduler {
     zombie: None,
     slice_end: 0,
     switches: 0,
+    active_root: None,
 });
 
 static RUNNING: AtomicBool = AtomicBool::new(false);
@@ -130,6 +135,19 @@ impl Scheduler {
         }
     }
 
+    /// Moves the current thread back to the kernel address space, so that
+    /// its own can be destroyed.
+    pub fn leave_address_space(&mut self) {
+        self.current
+            .as_mut()
+            .expect("scheduler is initialised")
+            .root = None;
+        if self.active_root.take().is_some() {
+            // SAFETY: the kernel address space is permanent.
+            unsafe { AddressSpace::activate(AddressSpace::kernel().root()) };
+        }
+    }
+
     /// Returns `true` if the current thread has been interrupted.
     pub fn current_interrupted(&self) -> bool {
         self.current.as_ref().is_some_and(|t| t.interrupted)
@@ -199,6 +217,16 @@ pub fn schedule(state: ThreadState) {
     let mut next = next;
     next.state = ThreadState::Running;
     let load = next.saved_rsp;
+    if let Some(top) = next.kernel_stack_top() {
+        arch::syscall::set_kernel_stack(top.as_u64());
+    }
+    if next.root != scheduler.active_root {
+        let root = next.root.unwrap_or_else(|| AddressSpace::kernel().root());
+        // SAFETY: a thread's address space outlives the thread, and the
+        // kernel's is permanent.
+        unsafe { AddressSpace::activate(root) };
+        scheduler.active_root = next.root;
+    }
     scheduler.current = Some(next);
     scheduler.slice_end = crate::time::ticks() + TIME_SLICE_TICKS;
     scheduler.switches += 1;

@@ -11,6 +11,7 @@ pub mod pit;
 pub mod port;
 pub mod qemu;
 pub mod serial;
+pub mod syscall;
 
 /// Earliest architecture initialisation, before logging is available.
 pub fn early_init() {
@@ -21,7 +22,8 @@ pub fn early_init() {
 pub fn init() {
     gdt::init();
     interrupts::init();
-    crate::debug!("gdt, tss and idt loaded");
+    syscall::init();
+    crate::debug!("gdt, tss, idt and syscall entry loaded");
 }
 
 /// Starts the timer interrupt and enables interrupts. Requires the kernel

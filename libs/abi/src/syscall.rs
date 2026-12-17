@@ -88,7 +88,7 @@ impl Syscall {
 }
 
 /// Arguments of [`Syscall::ProcessSpawn`].
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 #[repr(C)]
 pub struct SpawnArgs {
     /// Name of the program in the initrd (UTF-8).

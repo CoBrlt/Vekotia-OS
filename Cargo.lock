@@ -37,6 +37,7 @@ version = "0.1.0"
 dependencies = [
  "vekotia-abi",
  "vekotia-bootinfo",
+ "vekotia-elf",
  "vekotia-heap",
  "vekotia-initrd",
 ]
