@@ -10,6 +10,7 @@ mod arch;
 mod boot;
 mod ktest;
 mod log;
+mod mm;
 mod panic;
 mod sync;
 
@@ -30,6 +31,7 @@ pub extern "sysv64" fn _start(boot_info: &'static BootInfo) -> ! {
     boot::report(boot_info);
 
     arch::init();
+    mm::init(boot_info);
 
     info!("boot complete");
 
