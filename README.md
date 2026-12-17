@@ -4,9 +4,10 @@ Système d'exploitation généraliste et indépendant pour x86_64, fondé sur un
 **microkernel modulaire écrit en Rust**, démarré par un **bootloader UEFI
 propriétaire**.
 
-> **Statut :** Phase 1 — démarrage UEFI. Le bootloader charge le kernel dans
-> QEMU, qui s'initialise et rend compte de son état sur la console série.
-> Voir la [roadmap](docs/roadmap.md) pour l'avancement détaillé.
+> **Statut :** Phases 0 à 2 terminées. Le bootloader UEFI charge le
+> microkernel dans QEMU ; celui-ci gère interruptions, mémoire physique et
+> virtuelle, tas, timer, threads préemptifs et échanges de messages entre
+> threads. Voir la [roadmap](docs/roadmap.md) pour l'avancement détaillé.
 
 ## Démarrage rapide
 
