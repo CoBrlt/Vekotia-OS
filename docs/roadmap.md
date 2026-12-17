@@ -33,7 +33,14 @@ valide le `BootInfo` et signale son succès via `isa-debug-exit`.
 - [x] Tas du kernel
 - [x] Timer et interruptions matérielles (APIC)
 - [x] Tâches, threads et ordonnanceur initial
-- [ ] Primitives IPC
+- [x] Primitives IPC
+
+**Critère d'acceptation :** les tests du kernel créent des dizaines de
+threads préemptés, qui dorment, se synchronisent et échangent des messages
+par canaux ; le coût d'un aller-retour IPC est mesuré et journalisé.
+
+**Limites connues :** un seul processeur ; threads du kernel uniquement
+(pas encore d'espace utilisateur ni d'appels système).
 
 ## Phases suivantes
 

@@ -43,6 +43,16 @@ impl WaitQueue {
         }
     }
 
+    /// Wakes the longest-waiting thread, if any.
+    pub fn wake_one(&self) {
+        without_interrupts(|| {
+            let id = self.waiters.lock().pop_front();
+            if let Some(id) = id {
+                scheduler::lock().wake(id);
+            }
+        });
+    }
+
     /// Wakes every waiting thread.
     pub fn wake_all(&self) {
         without_interrupts(|| {

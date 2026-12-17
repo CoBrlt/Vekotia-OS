@@ -34,6 +34,14 @@ pub fn start_timer() {
 /// Frequency of the timer interrupt.
 pub const TIMER_HZ: u64 = apic::TIMER_HZ;
 
+/// Returns the CPU timestamp counter, for coarse measurements.
+pub fn timestamp() -> u64 {
+    let (low, high): (u32, u32);
+    // SAFETY: `rdtsc` only reads the timestamp counter.
+    unsafe { core::arch::asm!("rdtsc", out("eax") low, out("edx") high, options(nomem, nostack)) };
+    u64::from(high) << 32 | u64::from(low)
+}
+
 /// Waits for the next interrupt.
 pub fn wait_for_interrupt() {
     // SAFETY: `sti; hlt` atomically enables interrupts and halts, so an

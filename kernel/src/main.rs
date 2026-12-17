@@ -10,6 +10,7 @@ extern crate alloc;
 
 mod arch;
 mod boot;
+mod ipc;
 mod ktest;
 mod log;
 mod mm;

@@ -76,6 +76,7 @@ Le kernel utilise la moitié haute de l'espace canonique 48 bits.
 | Threads | `task` | Pile gardée propre, corps `FnOnce` exécuté une fois, `JoinHandle` pour attendre la fin |
 | Ordonnanceur | `task::scheduler` | Tourniquet préemptif : tranche de 2 ticks (20 ms), thread *idle* quand rien n'est prêt |
 | Attente | `task::WaitQueue` | Enregistrement puis blocage atomiques (interruptions masquées) : aucun réveil perdu |
+| IPC | `ipc` | Canaux bornés de messages de 7 mots, voir [ADR 0005](../adr/0005-ipc-initial.md) |
 | Temps | `time` | Ticks du timer APIC à 100 Hz, `sleep_ms` bloquant pour les threads |
 
 Le contexte de démarrage devient le thread `kmain`. Un thread terminé est
