@@ -6,9 +6,11 @@ use crate::arch;
 
 static TICKS: AtomicU64 = AtomicU64::new(0);
 
-/// Called by the architecture timer interrupt on every tick.
+/// Called by the architecture timer interrupt on every tick, with
+/// interrupts disabled.
 pub fn on_tick() {
-    TICKS.fetch_add(1, Ordering::Relaxed);
+    let now = TICKS.fetch_add(1, Ordering::Relaxed) + 1;
+    crate::task::on_tick(now);
 }
 
 /// Number of timer ticks since the timer started.
@@ -21,8 +23,10 @@ pub fn uptime_ms() -> u64 {
     ticks() * 1000 / arch::TIMER_HZ
 }
 
-/// Sleeps for at least `ms` milliseconds, halting the CPU between ticks.
-pub fn sleep_ms(ms: u64) {
+/// Waits for at least `ms` milliseconds without giving the CPU to other
+/// threads, halting between ticks. Threads should use
+/// [`task::sleep_ms`](crate::task::sleep_ms) instead.
+pub fn busy_wait_ms(ms: u64) {
     let target = ticks() + ms.div_ceil(1000 / arch::TIMER_HZ) + 1;
     while ticks() < target {
         arch::wait_for_interrupt();
@@ -33,7 +37,7 @@ crate::ktest!(
     fn timer_ticks_advance() {
         assert!(arch::interrupts::are_enabled());
         let start = ticks();
-        sleep_ms(50);
+        busy_wait_ms(50);
         let elapsed = ticks() - start;
         assert!(elapsed >= 5, "expected at least 5 ticks, got {elapsed}");
     }

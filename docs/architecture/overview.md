@@ -68,8 +68,31 @@ Le kernel utilise la moitié haute de l'espace canonique 48 bits.
 | Piles | `mm::stack` | 32 Kio projetées par thread, précédées d'une page de garde : un débordement provoque une faute au lieu d'une corruption |
 | Tas | `mm::heap` | Liste libre triée par adresse, *first-fit* avec fusion des voisins ; croissance par projection de nouvelles frames. Alimente la crate `alloc` |
 
-Ordre d'initialisation : GDT/TSS → IDT → allocateur de frames → retrait de
-l'identité laissée par le bootloader → tas.
+## Threads et ordonnancement
+
+| Élément | Module | Principe |
+|---------|--------|----------|
+| Commutation de contexte | `arch::context` | Assembleur minimal : sauvegarde des registres *callee-saved* sur la pile, échange de `rsp` |
+| Threads | `task` | Pile gardée propre, corps `FnOnce` exécuté une fois, `JoinHandle` pour attendre la fin |
+| Ordonnanceur | `task::scheduler` | Tourniquet préemptif : tranche de 2 ticks (20 ms), thread *idle* quand rien n'est prêt |
+| Attente | `task::WaitQueue` | Enregistrement puis blocage atomiques (interruptions masquées) : aucun réveil perdu |
+| Temps | `time` | Ticks du timer APIC à 100 Hz, `sleep_ms` bloquant pour les threads |
+
+Le contexte de démarrage devient le thread `kmain`. Un thread terminé est
+libéré (pile comprise) par le thread qui lui succède sur le processeur.
+
+Les verrous tournants (`SpinLock`) masquent les interruptions tant qu'ils
+sont tenus : un thread ne peut donc jamais être préempté en tenant un
+verrou. Le tout ne gère pour l'instant qu'un seul processeur.
+
+## Ordre d'initialisation
+
+1. Port série (console de diagnostic)
+2. Validation du `BootInfo`
+3. GDT/TSS, puis IDT
+4. Allocateur de frames, retrait de l'identité laissée par le bootloader, tas
+5. Ordonnanceur (`kmain` + `idle`)
+6. APIC local, timer, activation des interruptions
 
 ## Répartition kernel / espace utilisateur
 

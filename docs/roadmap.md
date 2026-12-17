@@ -32,7 +32,7 @@ valide le `BootInfo` et signale son succès via `isa-debug-exit`.
 - [x] Gestion de la mémoire virtuelle et espaces d'adressage
 - [x] Tas du kernel
 - [x] Timer et interruptions matérielles (APIC)
-- [ ] Tâches, threads et ordonnanceur initial
+- [x] Tâches, threads et ordonnanceur initial
 - [ ] Primitives IPC
 
 ## Phases suivantes

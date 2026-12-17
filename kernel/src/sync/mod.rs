@@ -2,4 +2,4 @@
 
 mod spin;
 
-pub use spin::SpinLock;
+pub use spin::{SpinLock, SpinLockGuard};

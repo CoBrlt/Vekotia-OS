@@ -110,6 +110,8 @@ pub fn init() {
 }
 
 fn timer_interrupt(_frame: &mut InterruptFrame) {
-    crate::time::on_tick();
+    // Acknowledge first: the tick may switch to another thread, which can
+    // run for a long time before this handler returns.
     end_of_interrupt();
+    crate::time::on_tick();
 }

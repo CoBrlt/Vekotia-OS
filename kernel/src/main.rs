@@ -15,6 +15,7 @@ mod log;
 mod mm;
 mod panic;
 mod sync;
+mod task;
 mod time;
 
 use vekotia_bootinfo::BootInfo;
@@ -35,6 +36,7 @@ pub extern "sysv64" fn _start(boot_info: &'static BootInfo) -> ! {
 
     arch::init();
     mm::init(boot_info);
+    task::init();
     arch::start_timer();
 
     info!("boot complete");

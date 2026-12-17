@@ -1,6 +1,7 @@
 //! x86_64 support.
 
 pub mod apic;
+pub mod context;
 pub mod gdt;
 pub mod interrupts;
 pub mod msr;
