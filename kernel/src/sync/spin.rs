@@ -5,10 +5,14 @@ use core::fmt;
 use core::ops::{Deref, DerefMut};
 use core::sync::atomic::{AtomicBool, Ordering};
 
+use crate::arch::interrupts;
+
 /// A mutual exclusion lock that busy-waits.
 ///
-/// It does not disable interrupts: data shared with interrupt handlers needs
-/// a dedicated primitive.
+/// Interrupts are disabled on the current CPU while the lock is held, and
+/// restored to their previous state when it is released. Holding a lock
+/// therefore also prevents preemption, so a thread can never be suspended
+/// while other threads or interrupt handlers spin on its lock.
 pub struct SpinLock<T> {
     locked: AtomicBool,
     value: UnsafeCell<T>,
@@ -42,10 +46,25 @@ impl<T> SpinLock<T> {
 
     /// Acquires the lock if it is free.
     pub fn try_lock(&self) -> Option<SpinLockGuard<'_, T>> {
-        self.locked
+        let interrupts_were_enabled = interrupts::are_enabled();
+        if interrupts_were_enabled {
+            interrupts::disable();
+        }
+        let acquired = self
+            .locked
             .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
-            .ok()
-            .map(|_| SpinLockGuard { lock: self })
+            .is_ok();
+        if acquired {
+            Some(SpinLockGuard {
+                lock: self,
+                interrupts_were_enabled,
+            })
+        } else {
+            if interrupts_were_enabled {
+                interrupts::enable();
+            }
+            None
+        }
     }
 
     /// Returns a raw pointer to the protected value, without locking.
@@ -66,6 +85,12 @@ impl<T> SpinLock<T> {
     }
 }
 
+impl<T: Default> Default for SpinLock<T> {
+    fn default() -> Self {
+        Self::new(T::default())
+    }
+}
+
 impl<T> fmt::Debug for SpinLock<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("SpinLock")
@@ -77,6 +102,7 @@ impl<T> fmt::Debug for SpinLock<T> {
 /// Grants access to the value protected by a [`SpinLock`].
 pub struct SpinLockGuard<'a, T> {
     lock: &'a SpinLock<T>,
+    interrupts_were_enabled: bool,
 }
 
 impl<T> Deref for SpinLockGuard<'_, T> {
@@ -98,6 +124,9 @@ impl<T> DerefMut for SpinLockGuard<'_, T> {
 impl<T> Drop for SpinLockGuard<'_, T> {
     fn drop(&mut self) {
         self.lock.locked.store(false, Ordering::Release);
+        if self.interrupts_were_enabled {
+            interrupts::enable();
+        }
     }
 }
 
@@ -115,5 +144,16 @@ crate::ktest!(
         *guard += 1;
         drop(guard);
         assert_eq!(*lock.try_lock().expect("lock is free"), 2);
+    }
+);
+
+crate::ktest!(
+    fn spin_lock_masks_interrupts_while_held() {
+        let lock = SpinLock::new(());
+        assert!(interrupts::are_enabled());
+        let guard = lock.lock();
+        assert!(!interrupts::are_enabled());
+        drop(guard);
+        assert!(interrupts::are_enabled());
     }
 );
