@@ -7,19 +7,19 @@ implémentée **et** couverte par un test reproductible.
 ## Phase 0 — Spécifications et fondations
 
 - [x] Nom du projet : *Vekotia OS*
-- [ ] Organisation du dépôt (workspace Cargo, `docs/`, `xtask/`)
+- [x] Organisation du dépôt (workspace Cargo, `docs/`, `xtask/`)
 - [x] Conventions de code et de commit
-- [ ] Toolchain Rust stable épinglée, cibles `x86_64-unknown-uefi` / `x86_64-unknown-none`
-- [ ] Build reproductible et lancement QEMU automatisés (`cargo xtask`)
-- [ ] Intégration continue
+- [x] Toolchain Rust stable épinglée, cibles `x86_64-unknown-uefi` / `x86_64-unknown-none`
+- [x] Build reproductible et lancement QEMU automatisés (`cargo xtask`)
+- [x] Intégration continue
 
 ## Phase 1 — Démarrage UEFI
 
-- [ ] Bootloader UEFI propriétaire minimal
-- [ ] Chargement du kernel ELF depuis l'ESP
-- [ ] Transmission des informations de démarrage (`BootInfo` v1)
-- [ ] Sortie série du kernel
-- [ ] Démarrage fiable et testé automatiquement dans QEMU
+- [x] Bootloader UEFI propriétaire minimal
+- [x] Chargement du kernel ELF depuis l'ESP
+- [x] Transmission des informations de démarrage (`BootInfo` v1)
+- [x] Sortie série du kernel
+- [x] Démarrage fiable et testé automatiquement dans QEMU
 
 **Critère d'acceptation :** `cargo xtask test` démarre QEMU, le kernel
 valide le `BootInfo` et signale son succès via `isa-debug-exit`.
