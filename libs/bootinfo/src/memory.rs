@@ -33,6 +33,12 @@ pub enum MemoryRegionKind {
 }
 
 impl MemoryRegionKind {
+    /// Returns `true` if the region is backed by RAM, whatever its current
+    /// use, as opposed to MMIO, defective or unknown reserved ranges.
+    pub fn is_ram(self) -> bool {
+        !matches!(self, Self::Mmio | Self::Unusable | Self::Reserved)
+    }
+
     /// Returns `true` if the region is RAM that the kernel may eventually
     /// reuse for its own allocations.
     pub fn is_reclaimable_ram(self) -> bool {
@@ -152,6 +158,13 @@ mod tests {
                 MemoryRegion::new(3 * P, P, Usable)
             ]
         );
+    }
+
+    #[test]
+    fn classifies_ram() {
+        assert!(Usable.is_ram() && Kernel.is_ram());
+        assert!(!Reserved.is_ram() && !MemoryRegionKind::Mmio.is_ram());
+        assert!(Usable.is_reclaimable_ram() && !Kernel.is_reclaimable_ram());
     }
 
     #[test]
