@@ -8,6 +8,7 @@ members = [
     "libs/elf",
     "libs/heap",
     "libs/initrd",
+    "libs/manifest",
     "libs/uefi",
     "user/init",
     "user/rt",

@@ -50,6 +50,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "vekotia-manifest"
+version = "0.1.0"
+
+[[package]]
 name = "vekotia-rt"
 version = "0.1.0"
 dependencies = [
